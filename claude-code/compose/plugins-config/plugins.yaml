@@ -1,0 +1,15 @@
+# Core's plugins.yaml for an install whose only plugin is Claude Code.
+# Mounted read-only into core by docker-compose.claude-code.yml.
+# With several plugins, merge their entries into one file (core reads exactly one).
+plugins:
+  - name: claude-code
+    url: http://claude-code:8080/hook
+    contract: "^1.3"
+    signing_secret_file: claude-code.signing
+    llm_provider:
+      # Must exceed the plugin's own CLAUDE_PLUGIN_TIMEOUT_SECONDS (160), so the
+      # plugin gives up first and can say why.
+      timeout_seconds: 170
+      # Claude Code is the default LLM as soon as it's signed in, for the account it
+      # serves. Anyone can still choose another LLM in Config Manager.
+      default_when_ready: true

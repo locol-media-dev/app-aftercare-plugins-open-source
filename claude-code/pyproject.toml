@@ -1,0 +1,21 @@
+[project]
+name = "locol-claude-code-plugin"
+version = "0.1.0"
+description = "Locol Content AI personal-edition plugin: write with Claude Code on your own Claude subscription (PERS-01)"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.116.1",
+    "uvicorn>=0.35.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

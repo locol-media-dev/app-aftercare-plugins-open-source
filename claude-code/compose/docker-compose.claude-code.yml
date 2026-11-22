@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Adds the Claude Code plugin to a Locol Content AI Docker Compose install.
+#
+# Use it next to core's deploy/compose/docker-compose.yml. In that folder's .env:
+#
+#   COMPOSE_FILE=docker-compose.yml:plugins/claude-code/compose/docker-compose.claude-code.yml
+#   # Windows: separate with ; instead (or set COMPOSE_PATH_SEPARATOR=:)
+#   CLAUDE_PLUGIN_DIR=./plugins/claude-code     # where this plugin's folder is
+#
+# then:  docker compose up -d --build
+#        docker compose run --rm claude-sign-in
+#
+# Relative paths here are resolved from core's compose folder (the project directory),
+# which is why the plugin's own folder is named by CLAUDE_PLUGIN_DIR.
+#
+# What it changes in core: plugins on, one declared plugin (this one, from
+# compose/plugins-config/plugins.yaml), and plain http allowed to its service name
+# only. Core's image and code are unchanged. Remove this file from COMPOSE_FILE and
+# core behaves exactly as it did.
+
+services:
+  plugin-init:
+    # Creates the signing secret core and the plugin share (never overwrites it), and
+    # the empty folder Claude Code will keep its own sign-in in.
+    build: ${CLAUDE_PLUGIN_DIR:-./plugins/claude-code}
+    image: locol-claude-code-plugin:local
+    command: ["uv", "run", "--no-sync", "python", "src/init_secret.py",
+              "/plugins-secrets/claude-code.signing", "/data/home"]
+    volumes:
+      - ./data/plugins-secrets:/plugins-secrets
+      - ./data/claude-code:/data
+    restart: "no"
+
+  claude-code:
+    build: ${CLAUDE_PLUGIN_DIR:-./plugins/claude-code}
+    image: locol-claude-code-plugin:local
+    container_name: locol-claude-code
+    restart: unless-stopped
+    depends_on:
+      plugin-init:
+        condition: service_completed_successfully
+    # Reachable only from core, on the Compose network. No published port.
+    expose:
+      - "8080"
+    environment:
+      CLAUDE_PLUGIN_SIGNING_SECRET_FILE: /plugins-secrets/claude-code.signing
+      CLAUDE_PLUGIN_DATA_DIR: /data
+      # The one Locol username this subscription serves. Empty: the first account that uses it.
+      CLAUDE_PLUGIN_OWNER_USERNAME: ${CLAUDE_PLUGIN_OWNER_USERNAME:-}
+      CLAUDE_PLUGIN_MODELS: ${CLAUDE_PLUGIN_MODELS:-haiku=Claude Haiku (fast),sonnet=Claude Sonnet}
+    volumes:
+      - ./data/plugins-secrets:/plugins-secrets:ro
+      # Claude Code's own sign-in (home/, written by the CLI) and the owner pin.
+      # Treat this folder like a password.
+      - ./data/claude-code:/data
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  claude-sign-in:
+    # docker compose run --rm claude-sign-in                      (sign in)
+    # docker compose run --rm claude-sign-in claude auth logout   (sign out)
+    #
+    # Claude Code's own sign-in, unmodified: it prints a link, you sign in with your
+    # Claude account, and the CLI keeps the result in its home folder. No plugin code
+    # runs here, and none ever reads what the CLI stores.
+    profiles: ["tools"]
+    image: locol-claude-code-plugin:local
+    working_dir: /data/home
+    command: ["claude", "auth", "login", "--claudeai"]
+    stdin_open: true
+    tty: true
+    environment:
+      HOME: /data/home
+    volumes:
+      - ./data/claude-code:/data
+
+  locol-ai:
+    depends_on:
+      claude-code:
+        condition: service_started
+    environment:
+      LOCOL_PLUGINS_ENABLED: "true"
+      LOCOL_PLUGINS_CONFIG_LOCATION: /plugins-config
+      LOCOL_PLUGINS_SECRETS_LOCATION: /plugins-secrets
+      # Compose has no k8s namespace, so a plugin on plain http must be named here.
+      LOCOL_PLUGINS_ALLOW_HTTP_HOSTS: claude-code
+    volumes:
+      - ${CLAUDE_PLUGIN_DIR:-./plugins/claude-code}/compose/plugins-config:/plugins-config:ro
+      - ./data/plugins-secrets:/plugins-secrets:ro
