@@ -1,0 +1,12 @@
+# Core's plugins.yaml for an install whose only plugin is the app-scanner framework.
+# Mounted read-only into core by docker-compose.app-scanner.yml.
+# With several plugins (Claude Code too), merge their entries into one file: core reads
+# exactly one. See README.md, "Running it next to another plugin".
+plugins:
+  - name: app-scanner
+    url: http://app-scanner:8080/hook
+    contract: "^1.4"
+    signing_secret_file: app-scanner.signing
+    # Scans report back through core's plugin service API with this token.
+    api_token_file: app-scanner.token
+    app_scanner: {}

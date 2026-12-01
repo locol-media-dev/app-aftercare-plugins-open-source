@@ -8,8 +8,10 @@
                       reads or copies anything in it.
 
 **No credential passes through this plugin.** The owner signs in to the unmodified
-Claude Code binary themselves (`docker compose run --rm claude-sign-in` runs
-`claude auth login`), and the CLI stores and uses its own sign-in. This is the path
+Claude Code binary themselves, and the CLI stores and uses its own sign-in. Either
+inside the container (`docker compose run --rm claude-sign-in` runs `claude auth
+login`), or on their own computer, whose Claude Code folder the Compose override then
+mounts at home/.claude (PERS-07). Both ways, this plugin never opens that folder. This is the path
 Anthropic's terms allow for subscriptions: products must not collect, store or
 intermediate Claude.ai credentials or tokens.
 

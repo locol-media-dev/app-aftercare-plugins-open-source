@@ -1,0 +1,3 @@
+{"template-id":"exposed-env-file","info":{"name":"Exposed .env file","severity":"high","remediation":"Remove the .env file from the web root and rotate anything in it.","reference":["https://owasp.org/www-project-top-ten/"]},"matched-at":"http://host.docker.internal:3000/.env","request":"GET /.env HTTP/1.1","response":"HTTP/1.1 200 OK\r\n\r\nSTRIPE_SECRET=sk_live_DO_NOT_LEAK","extracted-results":["sk_live_DO_NOT_LEAK"],"curl-command":"curl -X GET http://host.docker.internal:3000/.env"}
+{"template-id":"git-config","info":{"name":"Git config disclosure","severity":"medium","reference":"http://not-https.example"},"matched-at":"http://host.docker.internal:3000/.git/config"}
+not json at all

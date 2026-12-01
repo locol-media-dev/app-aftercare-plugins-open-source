@@ -1,0 +1,56 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactName": "/src",
+  "ArtifactType": "filesystem",
+  "Results": [
+    {
+      "Target": "package-lock.json",
+      "Class": "lang-pkgs",
+      "Type": "npm",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2021-23337",
+          "PkgName": "lodash",
+          "InstalledVersion": "4.17.15",
+          "FixedVersion": "4.17.21",
+          "Severity": "HIGH",
+          "Title": "lodash: command injection via template",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-23337"
+        }
+      ]
+    },
+    {
+      "Target": ".env.example",
+      "Class": "secret",
+      "Secrets": [
+        {
+          "RuleID": "aws-access-key-id",
+          "Category": "AWS",
+          "Severity": "CRITICAL",
+          "Title": "AWS Access Key ID",
+          "StartLine": 3,
+          "EndLine": 3,
+          "Match": "aws_access_key_id=AKIAIOSFODNN7EXAMPLE",
+          "Code": {"Lines": [{"Number": 3, "Content": "aws_access_key_id=AKIAIOSFODNN7EXAMPLE"}]}
+        }
+      ]
+    },
+    {
+      "Target": "Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "Misconfigurations": [
+        {
+          "ID": "DS002",
+          "AVDID": "AVD-DS-0002",
+          "Title": "Image user should not be 'root'",
+          "Severity": "HIGH",
+          "Resolution": "Add a USER command to the Dockerfile",
+          "PrimaryURL": "https://avd.aquasec.com/misconfig/ds002",
+          "Status": "FAIL",
+          "CauseMetadata": {"StartLine": 1, "Code": {"Lines": [{"Number": 1, "Content": "FROM node:20"}]}}
+        }
+      ]
+    }
+  ]
+}

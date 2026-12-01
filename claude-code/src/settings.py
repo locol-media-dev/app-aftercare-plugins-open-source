@@ -14,7 +14,14 @@
                                        and home folder instead of the plugin's own.
                                        For running the plugin on a desktop during
                                        development, never in a container. (default false)
-    CLAUDE_PLUGIN_SIGN_IN_HINT         what to tell the owner when not signed in
+    CLAUDE_PLUGIN_SIGN_IN_FROM         where the owner signs in (default "container"):
+                                       "computer" when the Compose override shares the
+                                       computer's own Claude Code folder (PERS-07, set by
+                                       setup/use-computer-sign-in), "container" when they
+                                       sign in inside it (claude-sign-in). It only changes
+                                       what the not-signed-in message tells them to do.
+    CLAUDE_PLUGIN_SIGN_IN_HINT         what to tell the owner when not signed in, in
+                                       "container" mode
 
 The timeout must stay below the llm_provider.timeout_seconds core was given in
 plugins.yaml (170 by default), so this plugin gives up first and can say why.
@@ -25,7 +32,10 @@ import shutil
 from pathlib import Path
 
 DEFAULT_MODELS = "haiku=Claude Haiku (fast),sonnet=Claude Sonnet"
-DEFAULT_SIGN_IN_HINT = "Run: docker compose run --rm claude-sign-in"
+DEFAULT_SIGN_IN_HINT = ("Run: docker compose run --rm claude-sign-in (the plugin README's "
+                        "'Sign in inside the container' section shows each step).")
+COMPUTER_NOT_SIGNED_IN = ("Claude Code on this computer isn't signed in. Open a terminal, "
+                          "run claude and sign in. Locol notices within a minute.")
 
 
 def _int(name: str, default: int, low: int, high: int) -> int:
@@ -76,6 +86,12 @@ def cli_path():
 
 def use_existing_login() -> bool:
     return flag("CLAUDE_PLUGIN_USE_EXISTING_LOGIN")
+
+
+def sign_in_from() -> str:
+    """"computer" or "container". Anything else is "container", today's behaviour."""
+    value = os.environ.get("CLAUDE_PLUGIN_SIGN_IN_FROM", "").strip().lower()
+    return "computer" if value == "computer" else "container"
 
 
 def sign_in_hint() -> str:

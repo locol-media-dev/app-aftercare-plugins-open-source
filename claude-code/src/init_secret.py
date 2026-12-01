@@ -6,7 +6,11 @@
 - Creates the signing secret core and this plugin share, if it doesn't exist yet. It
   never overwrites one: replacing it would need both sides restarted.
 - Creates Claude Code's home folder, if given, so `claude auth login` (claude-sign-in)
-  has somewhere to keep its sign-in. Only the folder: what goes in it is the CLI's.
+  has somewhere to keep its sign-in. Only the folders: what goes in them is the CLI's.
+  That includes home/.claude, because the Compose override mounts a folder there. When
+  it's the default (this one), creating it here first means it's ours (uid 1000). If
+  Docker had to create a missing mount source itself, on Linux it would belong to root
+  and Claude Code couldn't write its sign-in.
 """
 
 import os
@@ -16,7 +20,7 @@ import sys
 
 def main(path: str, home=None) -> int:
     if home:
-        os.makedirs(home, exist_ok=True)
+        os.makedirs(os.path.join(home, ".claude"), exist_ok=True)
     if os.path.exists(path) and os.path.getsize(path) >= 32:
         print(f"[claude-code] signing secret present: {path}")
         return 0

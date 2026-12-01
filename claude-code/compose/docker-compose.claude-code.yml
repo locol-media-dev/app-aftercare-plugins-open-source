@@ -9,7 +9,12 @@
 #   CLAUDE_PLUGIN_DIR=./plugins/claude-code     # where this plugin's folder is
 #
 # then:  docker compose up -d --build
-#        docker compose run --rm claude-sign-in
+#        and sign in, one of two ways (README, "Sign in"):
+#          - Windows/Linux, if you use Claude Code on this computer: share its sign-in
+#              powershell -ExecutionPolicy Bypass -File plugins/claude-code/setup/use-computer-sign-in.ps1
+#              plugins/claude-code/setup/use-computer-sign-in.sh
+#          - otherwise (and on a Mac): sign in inside the container
+#              docker compose run --rm claude-sign-in
 #
 # Relative paths here are resolved from core's compose folder (the project directory),
 # which is why the plugin's own folder is named by CLAUDE_PLUGIN_DIR.
@@ -27,6 +32,7 @@ services:
     image: locol-claude-code-plugin:local
     command: ["uv", "run", "--no-sync", "python", "src/init_secret.py",
               "/plugins-secrets/claude-code.signing", "/data/home"]
+    # It also creates home/.claude, so the default mount below is a folder we own.
     volumes:
       - ./data/plugins-secrets:/plugins-secrets
       - ./data/claude-code:/data
@@ -49,11 +55,21 @@ services:
       # The one Locol username this subscription serves. Empty: the first account that uses it.
       CLAUDE_PLUGIN_OWNER_USERNAME: ${CLAUDE_PLUGIN_OWNER_USERNAME:-}
       CLAUDE_PLUGIN_MODELS: ${CLAUDE_PLUGIN_MODELS:-haiku=Claude Haiku (fast),sonnet=Claude Sonnet}
+      # "computer" when the computer's own Claude Code folder is shared (below); it only
+      # changes what the not-signed-in message says. Set by setup/use-computer-sign-in.
+      CLAUDE_PLUGIN_SIGN_IN_FROM: ${CLAUDE_PLUGIN_SIGN_IN_FROM:-container}
     volumes:
       - ./data/plugins-secrets:/plugins-secrets:ro
-      # Claude Code's own sign-in (home/, written by the CLI) and the owner pin.
+      # Claude Code's own home (home/, written by the CLI) and the owner pin.
       # Treat this folder like a password.
       - ./data/claude-code:/data
+      # Claude Code's config folder, where it keeps its sign-in. By default the
+      # container's own (the same folder as above, so nothing changes). With
+      # CLAUDE_SIGN_IN_FOLDER set to the computer's ~/.claude (PERS-07), Claude Code here
+      # uses the sign-in already on the computer. The whole folder, not the one file:
+      # Claude Code renews a sign-in by replacing the file, and a single-file mount would
+      # keep pointing at the old one. The plugin never opens anything in it.
+      - ${CLAUDE_SIGN_IN_FOLDER:-./data/claude-code/home/.claude}:/data/home/.claude
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"]
       interval: 30s
@@ -67,8 +83,14 @@ services:
     # Claude Code's own sign-in, unmodified: it prints a link, you sign in with your
     # Claude account, and the CLI keeps the result in its home folder. No plugin code
     # runs here, and none ever reads what the CLI stores.
+    #
+    # With the computer's sign-in shared (CLAUDE_SIGN_IN_FOLDER), this acts on that
+    # sign-in too: the same folder is mounted here.
     profiles: ["tools"]
     image: locol-claude-code-plugin:local
+    depends_on:
+      plugin-init:
+        condition: service_completed_successfully
     working_dir: /data/home
     command: ["claude", "auth", "login", "--claudeai"]
     stdin_open: true
@@ -77,6 +99,7 @@ services:
       HOME: /data/home
     volumes:
       - ./data/claude-code:/data
+      - ${CLAUDE_SIGN_IN_FOLDER:-./data/claude-code/home/.claude}:/data/home/.claude
 
   locol-ai:
     depends_on:

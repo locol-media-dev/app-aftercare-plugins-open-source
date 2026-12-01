@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Adds the app-scanner framework (Trivy, Nuclei, ZAP) to a Locol Content AI Docker
+# Compose install. My Apps appears in Locol once it's running.
+#
+# Use it next to core's deploy/compose/docker-compose.yml. In that folder's .env:
+#
+#   COMPOSE_FILE=docker-compose.yml:plugins/app-scanner/compose/docker-compose.app-scanner.yml
+#   # Windows: separate with ; instead (or set COMPOSE_PATH_SEPARATOR=:)
+#   APP_SCANNER_REPO_DIR=./plugins          # where this repository is checked out
+#   APP_SCANNER_ROOT_1=/home/me/code         # folders code scans may read (up to 3)
+#   TZ=Europe/London                         # the time zone schedules run in
+#
+# then:  docker compose up -d --build
+#
+# Relative paths here are resolved from core's compose folder (the project directory),
+# which is why this repository's folder is named by APP_SCANNER_REPO_DIR.
+#
+# Read README.md before using it: app-scanner-docker gives the framework the power to
+# start containers on this computer, which is close to root on the host.
+#
+# What it changes in core: plugins on, one declared plugin (this one, from
+# compose/plugins-config/plugins.yaml), and plain http allowed to its service name
+# only. Core's image and code are unchanged. Remove this file from COMPOSE_FILE and
+# core behaves exactly as it did.
+
+services:
+  app-scanner-init:
+    # Creates the signing secret and the API token core and the plugin share (never
+    # overwrites them), and the framework's data folders.
+    build:
+      context: ${APP_SCANNER_REPO_DIR:-./plugins}
+      dockerfile: app-scanner/Dockerfile
+    image: locol-app-scanner:local
+    command: ["uv", "run", "--no-sync", "python", "src/init_secret.py", "/plugins-secrets", "app-scanner", "/data"]
+    volumes:
+      - ./data/plugins-secrets:/plugins-secrets
+      - ./data/app-scanner:/data
+    restart: "no"
+
+  app-scanner-docker:
+    # A Docker socket proxy: the framework's only way to Docker. Containers, images,
+    # networks and volumes only (with POST, to create and start them). No exec, swarm,
+    # secrets, plugins, system or build. On its own internal network with the framework.
+    # Pin it by digest too (scripts/pin-images.sh).
+    image: tecnativa/docker-socket-proxy:0.3.0
+    restart: unless-stopped
+    environment:
+      CONTAINERS: "1"
+      IMAGES: "1"
+      NETWORKS: "1"
+      VOLUMES: "1"
+      POST: "1"
+      EXEC: "0"
+      SWARM: "0"
+      SECRETS: "0"
+      PLUGINS: "0"
+      SYSTEM: "0"
+      BUILD: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - app-scanner-docker
+
+  app-scanner:
+    image: locol-app-scanner:local
+    container_name: locol-app-scanner
+    restart: unless-stopped
+    depends_on:
+      app-scanner-init:
+        condition: service_completed_successfully
+      app-scanner-docker:
+        condition: service_started
+    # Reachable only from core, on the Compose network. No published port.
+    expose:
+      - "8080"
+    environment:
+      APP_SCANNER_SIGNING_SECRET_FILE: /plugins-secrets/app-scanner.signing
+      APP_SCANNER_API_TOKEN_FILE: /plugins-secrets/app-scanner.token
+      APP_SCANNER_CORE_URL: http://locol-ai:8000
+      APP_SCANNER_DATA_DIR: /data
+      APP_SCANNER_PLUGINS: ${APP_SCANNER_PLUGINS:-trivy,nuclei,zap}
+      APP_SCANNER_ROOT_1: ${APP_SCANNER_ROOT_1:-}
+      APP_SCANNER_ROOT_2: ${APP_SCANNER_ROOT_2:-}
+      APP_SCANNER_ROOT_3: ${APP_SCANNER_ROOT_3:-}
+      # Locol's own published ports: scanners never touch them.
+      APP_SCANNER_DENY_HOST_PORTS: ${LOCOL_BACKEND_PORT:-8000},${LOCOL_WEB_PORT:-8501},8080
+      APP_SCANNER_CONCURRENCY: ${APP_SCANNER_CONCURRENCY:-1}
+      DOCKER_HOST: tcp://app-scanner-docker:2375
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./data/plugins-secrets:/plugins-secrets:ro
+      # The store and each run's work folder (raw reports, kept 7 days).
+      - ./data/app-scanner:/data
+      # The folders code scans may read, read-only. Unset ones mount an empty folder.
+      - ${APP_SCANNER_ROOT_1:-./data/app-scanner/no-root}:/roots/1:ro
+      - ${APP_SCANNER_ROOT_2:-./data/app-scanner/no-root}:/roots/2:ro
+      - ${APP_SCANNER_ROOT_3:-./data/app-scanner/no-root}:/roots/3:ro
+    # So "is the local app up?" can reach apps on this computer, as the scans do.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - default
+      - app-scanner-docker
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  locol-ai:
+    depends_on:
+      app-scanner:
+        condition: service_started
+    environment:
+      LOCOL_PLUGINS_ENABLED: "true"
+      LOCOL_PLUGINS_CONFIG_LOCATION: /plugins-config
+      LOCOL_PLUGINS_SECRETS_LOCATION: /plugins-secrets
+      # Compose has no k8s namespace, so a plugin on plain http must be named here.
+      LOCOL_PLUGINS_ALLOW_HTTP_HOSTS: app-scanner
+      # Shown next to schedules in My Apps. Same zone as the framework's clock.
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${APP_SCANNER_REPO_DIR:-./plugins}/app-scanner/compose/plugins-config:/plugins-config:ro
+      - ./data/plugins-secrets:/plugins-secrets:ro
+
+networks:
+  # The framework and the socket proxy only. No route out.
+  app-scanner-docker:
+    internal: true
+  # Scan containers join this one (created by the framework if missing). None of
+  # Locol's services are on it.
+  app-scanner-targets:
+    name: locol-app-scanner-targets

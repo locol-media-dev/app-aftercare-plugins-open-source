@@ -1,0 +1,33 @@
+{
+  "@version": "2.16.0",
+  "site": [
+    {
+      "@name": "http://host.docker.internal:5173",
+      "alerts": [
+        {
+          "pluginid": "10038",
+          "alert": "Content Security Policy (CSP) Header Not Set",
+          "name": "Content Security Policy (CSP) Header Not Set",
+          "riskcode": "2",
+          "solution": "<p>Ensure that your web server sets the Content-Security-Policy header.</p>",
+          "reference": "<p>https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP</p><p>http://plain.example</p>",
+          "otherinfo": "<p>session=SECRET_SESSION_COOKIE</p>",
+          "count": "3",
+          "instances": [
+            {"uri": "http://host.docker.internal:5173/", "method": "GET", "evidence": "SECRET_SESSION_COOKIE", "param": "session"},
+            {"uri": "http://host.docker.internal:5173/login", "method": "GET", "evidence": ""}
+          ]
+        },
+        {
+          "pluginid": "10036",
+          "alert": "Server Leaks Version Information",
+          "name": "Server Leaks Version Information",
+          "riskcode": "1",
+          "solution": "<p>Hide the Server header.</p>",
+          "reference": "",
+          "instances": [{"uri": "http://host.docker.internal:5173/", "evidence": "nginx/1.25"}]
+        }
+      ]
+    }
+  ]
+}

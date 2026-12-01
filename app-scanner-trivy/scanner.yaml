@@ -1,0 +1,61 @@
+# Trivy as an app-scanner plugin (PERS-03). Read by the app-scanner framework.
+# Trivy: https://trivy.dev, Apache-2.0. The image is pulled from its official registry
+# at scan time and not redistributed.
+id: trivy
+name: Trivy
+category: Security
+# Pinned. Run app-scanner/scripts/pin-images.sh and add the @sha256 digest you reviewed.
+# 0.76.2 since 2026-11-23: 0.58.1 downloads today's check library, some of which it's too
+# old to read, and logged ERROR lines that looked like problems with the user's app.
+image: aquasec/trivy:0.76.2
+needs: [code]
+user: null                 # the image's own user
+read_only_root: true       # Trivy writes only to /work, /cache and /tmp
+work_path: /work
+cache:
+  path: /cache             # its vulnerability database, in a volume of its own
+# Shown while the second try with the saved database runs (PERS-06).
+fallback_label: "Trying again with the saved database"
+limits:
+  memory: 2g
+  cpus: 1.0
+  timeout_seconds: 900
+
+summary: "Finds vulnerable packages, leaked secrets and risky config in your code."
+explanation: |
+  Trivy checks your code, not your running app. It reads your lockfiles
+  (package-lock.json, yarn.lock, pnpm-lock.yaml, requirements.txt, poetry.lock, go.sum
+  and others) and reports packages with known security holes that have a fixed version.
+  It also looks for secrets left in the code, such as API keys, passwords and private
+  keys, and for risky settings in Dockerfiles, Kubernetes, Terraform and similar files.
+
+  It doesn't test your running app, doesn't change your code, and only sees what's in
+  the folder. Usually it takes under a minute. The first run takes longer while it
+  downloads its database.
+not_checked: "Trivy doesn't test the running app or find bugs in your own code's logic."
+
+questions:
+  - id: look_for
+    type: multiselect
+    question: "What should it look for?"
+    options: ["Vulnerable packages", "Secrets", "Risky config"]
+  - id: show
+    type: selectbox
+    question: "Which problems should it show?"
+    options: ["Serious only (High and Critical)", "Medium and up", "Everything"]
+  - id: fixable_only
+    type: selectbox
+    question: "Only show problems that have a fix?"
+    help: "A problem you can fix by upgrading is one you can act on. One with no fix yet is mostly noise."
+    options: ["Yes", "No"]
+
+defaults:
+  options:
+    look_for: ["Vulnerable packages", "Secrets", "Risky config"]
+    show: "Serious only (High and Critical)"
+    fixable_only: "Yes"
+  run_now: true
+  schedule: {kind: weekly, day: mon, time: "09:00"}
+
+# Nothing Trivy does attacks a target: it only reads the folder.
+active_options: []

@@ -34,6 +34,10 @@ def _not_ready_message() -> str:
                 "docker compose build claude-code.")
     if settings.use_existing_login():
         return "Claude Code isn't signed in on this machine. Run: claude auth login"
+    if settings.sign_in_from() == "computer":
+        # The computer's own Claude Code folder is shared (PERS-07): signing in there,
+        # not in a container, is what fixes it.
+        return settings.COMPUTER_NOT_SIGNED_IN
     return f"Claude Code isn't signed in yet. {settings.sign_in_hint()}"
 
 

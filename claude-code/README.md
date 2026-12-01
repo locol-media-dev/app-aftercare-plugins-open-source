@@ -10,7 +10,8 @@ assistant or the MCP interface. You can still choose another LLM in Config Manag
 🤖 LLMs at any time.
 
 - **Edition:** personal (self-hosted, Docker Compose).
-- **Story:** PERS-01, in `content-ai-development`.
+- **Stories:** PERS-01 (the plugin), PERS-07 (use your computer's sign-in) and PERS-08
+  (signing in inside the container), in `content-ai-development`.
 - **Core:** needs plugin contract **1.3** (LLM providers, CORE-53).
 - **Licence:** Apache-2.0 ([LICENSE](./LICENSE)). Claude Code itself is Anthropic's
   software: the image downloads it when you build it, and it isn't included here.
@@ -62,17 +63,98 @@ See [src/runner.py](./src/runner.py) for each choice.
    ```
    The image downloads Claude Code from Anthropic. A one-off `plugin-init` step creates
    the signing secret core and the plugin share (`data/plugins-secrets/`).
-4. **Sign in:**
-   ```bash
-   docker compose run --rm claude-sign-in
-   ```
-   This is Claude Code's own `claude auth login`, unchanged. It prints a sign-in link.
-   Open it in your browser, sign in with your Claude account, and paste the code back
-   into the terminal if it asks. Claude Code keeps the sign-in in
-   `data/claude-code/home/`. The plugin never reads it.
+4. **Sign in**, one of two ways (see [Sign in](#sign-in) below):
+   - **Windows or Linux, and you use Claude Code on this computer:** share the sign-in
+     you already have. Nothing to paste.
+   - **On a Mac, or you don't use Claude Code on this computer:** sign in inside the
+     container.
 
 That's it. Log in to Locol: **Config Manager → 🤖 LLMs** shows *Claude Haiku (fast)
 (in use, provided automatically)* under **Provided by plugins**.
+
+## Sign in
+
+### Use your computer's sign-in (Windows and Linux, recommended)
+
+If Claude Code is installed and signed in on this computer, Locol can use that sign-in.
+You don't sign in again, and you don't paste anything.
+
+From core's compose folder (where `docker-compose.yml` is):
+
+- **Windows** (PowerShell):
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File plugins\claude-code\setup\use-computer-sign-in.ps1
+  ```
+- **Linux:**
+  ```bash
+  plugins/claude-code/setup/use-computer-sign-in.sh
+  ```
+
+The script:
+1. asks Claude Code on this computer whether it's signed in;
+2. tells you what it will share, and asks first;
+3. adds two lines to `.env` (`CLAUDE_SIGN_IN_FOLDER`, `CLAUDE_PLUGIN_SIGN_IN_FROM`);
+4. restarts the plugin and checks that Claude Code in Locol's container sees the
+   sign-in.
+
+Config Manager shows Claude in use within a minute.
+
+**What it shares.** Locol's Claude Code container gets your whole Claude Code folder
+(`~/.claude`, or `%USERPROFILE%\.claude` on Windows). That's where Claude Code keeps its
+sign-in, but it also holds your Claude Code history and settings.
+- The plugin never opens anything in it. Only Claude Code does.
+- Every run has no tools, so a prompt can't make Claude Code read those files.
+- The container has no published port; only Locol's BackEnd can call it, with signed
+  calls.
+- Still, anything that can read that container could read the folder. If that's not
+  OK for you, sign in inside the container instead.
+
+**Good to know:**
+- Signing out of Claude Code on this computer signs Locol out too. Sign in again and
+  Locol notices within a minute, without a restart.
+- Your own Claude Code settings (`CLAUDE.md`, hooks, MCP servers) don't affect what Locol
+  writes: the plugin runs Claude Code with `--safe-mode`, project settings only, and no
+  tools or MCP.
+- **Linux:** Locol's container runs as user ID 1000, and Claude Code keeps its sign-in
+  readable by its owner only. So sharing works when your user ID is 1000 (`id -u`),
+  which is usual for the first user on a machine. If it isn't, the script says so.
+- To stop sharing, run the script again with `-Undo` (Windows) or `--undo` (Linux).
+
+### Sign in inside the container (Mac, or as a fallback)
+
+On a Mac, Claude Code keeps its sign-in in the Keychain, which a container can't reach.
+So you sign in to the Claude Code inside Locol's container, once.
+
+1. **Run**, from core's compose folder:
+   ```bash
+   docker compose run --rm claude-sign-in
+   ```
+   This is Claude Code's own `claude auth login`, unchanged.
+2. **Open the link it prints.** Cmd+click (Mac) or Ctrl+click it, or copy it into your
+   browser. The container can't open a browser for you.
+3. **Sign in to Claude** in the browser, and click **Authorize**.
+4. **Copy the code** on the page that follows (its **Copy Code** button).
+5. **Paste it into the terminal once, then press Enter.** The code may not appear on
+   screen. That's normal: don't paste it a second time.
+6. **Wait for "Login successful."** The command then ends.
+
+How to paste in your terminal:
+
+| Terminal | Paste with |
+|---|---|
+| Mac Terminal, iTerm2 | Cmd+V |
+| Windows PowerShell, Windows Terminal | right-click, or Ctrl+Shift+V (Ctrl+V in newer versions) |
+| Git Bash on Windows | it can't pass a paste to Docker. Put `winpty` in front: `winpty docker compose run --rm claude-sign-in`, or use PowerShell |
+| Linux terminals | Ctrl+Shift+V |
+
+**Check it worked:**
+```bash
+docker compose run --rm claude-sign-in claude auth status
+```
+It says whether Claude Code is signed in. Config Manager shows Claude in use within a
+minute.
+
+Claude Code keeps this sign-in in `data/claude-code/home/`. The plugin never reads it.
 
 ## Who can use it
 
@@ -95,6 +177,8 @@ Set these in `.env`, then run `docker compose up -d`.
 | `CLAUDE_PLUGIN_DIR` | `./plugins/claude-code` | Where this folder is, relative to core's compose folder |
 | `CLAUDE_PLUGIN_OWNER_USERNAME` | *(empty: the first account)* | The one Locol username it serves |
 | `CLAUDE_PLUGIN_MODELS` | `haiku=Claude Haiku (fast),sonnet=Claude Sonnet` | Models offered. The first is the default. Ids are Claude Code's `--model` values |
+| `CLAUDE_SIGN_IN_FOLDER` | *(empty: the container's own, `data/claude-code/home/.claude`)* | The Claude Code folder whose sign-in Locol uses. The setup script sets it to your computer's. An absolute path |
+| `CLAUDE_PLUGIN_SIGN_IN_FROM` | `container` | `computer` when `CLAUDE_SIGN_IN_FOLDER` is your computer's folder. It only changes what Config Manager tells you to do when Claude Code isn't signed in |
 
 The plugin's own timeout is `CLAUDE_PLUGIN_TIMEOUT_SECONDS` (160). It must stay below
 `timeout_seconds` in [compose/plugins-config/plugins.yaml](./compose/plugins-config/plugins.yaml)
@@ -106,8 +190,12 @@ Config Manager shows what the plugin says:
 
 | Message | Fix |
 |---|---|
-| "Claude Code isn't signed in yet" | `docker compose run --rm claude-sign-in` |
-| "isn't signed in, or its sign-in has expired" | the same; no restart needed |
+| "Claude Code isn't signed in yet" | sign in ([Sign in](#sign-in)) |
+| "Claude Code on this computer isn't signed in" | run `claude` on your computer and sign in; Locol notices within a minute |
+| "isn't signed in, or its sign-in has expired" | sign in again the way you did before; no restart needed |
+| "Invalid code", or nothing happens after Enter (signing in inside the container) | run the command again for a fresh link and code. Codes work once and expire quickly, and two pastes make one wrong code |
+| The terminal ignores keys and pastes (Git Bash) | `winpty docker compose run --rm claude-sign-in`, or use PowerShell |
+| Your computer's sign-in works, but Locol's container says it isn't signed in after Claude Code updated itself | rebuild the plugin with a newer `CLAUDE_CODE_VERSION` in the [Dockerfile](./Dockerfile): the container's copy may not read a newer sign-in |
 | "usage limit has been reached" | wait for your subscription's limit to reset, or choose another LLM |
 | "isn't installed in the plugin's container" | `docker compose build claude-code` |
 
@@ -115,13 +203,15 @@ While Claude Code isn't usable, Locol falls back to *Locol AI Default* and says 
 
 ## Your sign-in
 
-Claude Code keeps your sign-in in `data/claude-code/home/`, as it would in your own home
-folder. Anyone with that folder can use your subscription, so never commit or share
-`data/`. To sign out:
-
-```bash
-docker compose run --rm claude-sign-in claude auth logout
-```
+- **Signed in inside the container:** Claude Code keeps the sign-in in
+  `data/claude-code/home/`, as it would in your own home folder. Anyone with that folder
+  can use your subscription, so never commit or share `data/`. To sign out:
+  ```bash
+  docker compose run --rm claude-sign-in claude auth logout
+  ```
+- **Sharing your computer's sign-in:** sign out of Claude Code on your computer
+  (`claude auth logout`), and Locol stops using Claude too. To stop sharing but stay
+  signed in on your computer, run the setup script with `-Undo` / `--undo`.
 
 You can also end the session from your Claude account settings.
 

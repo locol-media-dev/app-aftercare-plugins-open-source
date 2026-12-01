@@ -13,6 +13,10 @@ behaves exactly as if plugins didn't exist, and taking a plugin's override out o
 | Plugin | What it does | Contract | Story |
 |---|---|---|---|
 | [claude-code](./claude-code/) | Writes your drafts with Claude Code on your own Claude subscription. It becomes your default LLM once signed in | `^1.3` (LLM providers) | PERS-01 |
+| [app-scanner](./app-scanner/) | The app-scanner framework: adds **🧩 My Apps** and runs each scan in its own container, now or on a schedule. **It can start containers on your machine**; read its README first | `^1.4` (app scanners) | PERS-02 |
+| [app-scanner-trivy](./app-scanner-trivy/) | Scanner plugin: vulnerable packages, leaked secrets and risky config in your code | via app-scanner | PERS-03 |
+| [app-scanner-nuclei](./app-scanner-nuclei/) | Scanner plugin: known exposures and CVEs on your running app | via app-scanner | PERS-04 |
+| [app-scanner-zap](./app-scanner-zap/) | Scanner plugin: how your web app responds (headers, cookies, leaks); passive by default | via app-scanner | PERS-05 |
 
 ## Rules every plugin here follows
 

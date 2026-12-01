@@ -2,7 +2,7 @@
 name: claude-code
 version: 0.1.0
 edition: personal
-story: PERS-01
+story: PERS-01             # sign-in: PERS-07 (the computer's), PERS-08 (inside the container)
 contract: "^1.3"            # llm_provider, llm.status, llm.generate (core contract 1.3.0)
 capabilities:
   llm_provider: { timeout_seconds: 170, default_when_ready: true }
@@ -11,7 +11,7 @@ owns_holds: []
 sensitive_fields: []
 service_api: []
 receives_user_content: "llm.generate carries the prompt (survey answers, drafts); never stored or logged"
-state: "./data/claude-code: home/ (Claude Code's own sign-in, written and read only by the CLI), owner-user-id"
+state: "./data/claude-code: home/ (Claude Code's own home and, by default, its sign-in, written and read only by the CLI), owner-user-id"
 env:
   CLAUDE_PLUGIN_SIGNING_SECRET_FILE: "required"
   CLAUDE_PLUGIN_DATA_DIR: "/data"
@@ -20,10 +20,13 @@ env:
   CLAUDE_PLUGIN_TIMEOUT_SECONDS: "160"
   CLAUDE_PLUGIN_CONCURRENCY: "1"
   CLAUDE_PLUGIN_USE_EXISTING_LOGIN: "false (development on a desktop only)"
+  CLAUDE_PLUGIN_SIGN_IN_FROM: "container | computer (only changes the not-signed-in message)"
+compose_env:                # read by the Compose override, not by the plugin
+  CLAUDE_SIGN_IN_FOLDER: "optional, absolute path: the computer's Claude Code folder to share (setup/use-computer-sign-in); default the container's own"
 secrets:
   - "claude-code.signing (shared with core; created by plugin-init)"
 egress:
   - "Anthropic, by the Claude Code CLI"
-credentials: "none handled: the owner runs `claude auth login` (claude-sign-in); the CLI keeps its own sign-in"
+credentials: "none handled: the owner signs in to Claude Code themselves (on the computer, or claude-sign-in); the CLI keeps and reads its own sign-in"
 third_party:
   - "Claude Code CLI (Anthropic, proprietary): downloaded at image build by the user; not redistributed"

@@ -1,0 +1,68 @@
+# ZAP as an app-scanner plugin (PERS-05). Read by the app-scanner framework.
+# ZAP: https://www.zaproxy.org, Apache-2.0. The image is pulled from its official
+# registry at scan time and not redistributed.
+id: zap
+name: ZAP
+category: Security
+# Pinned. Run app-scanner/scripts/pin-images.sh and add the @sha256 digest you reviewed.
+image: ghcr.io/zaproxy/zaproxy:2.16.0
+needs: [url]
+read_only_root: false      # ZAP keeps its session in its home folder
+work_path: /zap/wrk        # where ZAP's scripts read and write files
+limits:
+  memory: 2g
+  cpus: 1.0
+  timeout_seconds: 1500    # full scans may set more (scanner.py)
+
+summary: "Explores your web app and reports weaknesses in how it responds."
+explanation: |
+  ZAP explores your running web app like a visitor and looks at how it responds. By
+  default it does a baseline scan: it follows links (and, for single-page apps, clicks
+  through in a real browser) for a few minutes, then reports what it saw: missing
+  security headers, cookies without Secure or HttpOnly, error pages that leak details,
+  mixed content and similar issues. It doesn't attack your app in this mode.
+
+  An active scan goes further and tries attacks such as SQL injection and XSS. It can
+  change data and slow the app down, so it's off unless you turn it on, and only for an
+  app you own. Baseline takes 3–10 minutes. An active scan can take 30 minutes or more.
+not_checked: "ZAP could only check the pages it could reach without logging in."
+
+questions:
+  - id: address
+    type: selectbox
+    question: "Which address?"
+    help: "Used when the app has both a public and a local address."
+    options: ["Public", "Local"]
+  - id: mode
+    type: selectbox
+    question: "How deep?"
+    options: ["Baseline: look, don't touch", "API: check my API description", "Full: also try attacks"]
+  - id: browser
+    type: selectbox
+    question: "Use a real browser to explore (for React, Vue, Svelte and other single-page apps)?"
+    help: "Most AI-built front ends are single-page apps. Without a browser ZAP sees almost nothing of them."
+    options: ["Same as the app survey says", "Yes", "No"]
+  - id: explore_minutes
+    type: selectbox
+    question: "How long should it explore?"
+    options: ["2 minutes", "1 minute", "5 minutes"]
+  - id: show
+    type: selectbox
+    question: "Which problems should it show?"
+    options: ["Medium and up", "Everything"]
+
+defaults:
+  options:
+    address: "Public"
+    mode: "Baseline: look, don't touch"
+    browser: "Same as the app survey says"
+    explore_minutes: "2 minutes"
+    show: "Medium and up"
+  run_now: true
+  schedule: {kind: "off"}
+
+# The full scan attacks the target: only for a local address, or a public one the owner
+# said they own. Otherwise the framework switches it back to the baseline and says so.
+active_options:
+  - question: mode
+    values: ["Full: also try attacks"]

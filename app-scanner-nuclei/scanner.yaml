@@ -1,0 +1,76 @@
+# Nuclei as an app-scanner plugin (PERS-04). Read by the app-scanner framework.
+# Nuclei: https://github.com/projectdiscovery/nuclei, MIT (its templates: MIT). The
+# image is pulled from its official registry at scan time and not redistributed.
+id: nuclei
+name: Nuclei
+category: Security
+# Pinned. Run app-scanner/scripts/pin-images.sh and add the @sha256 digest you reviewed.
+image: projectdiscovery/nuclei:v3.3.8
+needs: [url]
+read_only_root: false
+work_path: /work
+cache:
+  path: /cache             # templates (and Nuclei's own config), in a volume of their own
+# PERS-06: the step shown while prepare() updates the checks, and what a finished update
+# must leave. Nuclei's template set is thousands of files; under 100 means the download
+# didn't happen, whatever the exit code said.
+prepare_label: "Downloading Nuclei's checks"
+expect: {path: templates, min_files: 100}
+limits:
+  memory: 1g
+  cpus: 1.0
+  timeout_seconds: 1200
+
+summary: "Checks your running app for known exposures and vulnerabilities."
+explanation: |
+  Nuclei checks your running app from the outside, the way attackers' automated tools
+  do. It sends a few thousand quick, harmless requests from a public library of checks.
+  Each one looks for something specific and known: exposed files (.env, .git, backups),
+  open admin or debug pages, default logins, known holes in popular software, and risky
+  settings.
+
+  It only finds known problems, not bugs unique to your code (ZAP is better for those).
+  It doesn't read your code. By default it skips anything intrusive. Usually it takes
+  2–10 minutes. Only scan apps you own or have permission to test.
+not_checked: "Nuclei only knows about known problems. It doesn't find bugs unique to your app."
+
+questions:
+  - id: address
+    type: selectbox
+    question: "Which address?"
+    help: "Used when the app has both a public and a local address."
+    options: ["Public", "Local"]
+  - id: show
+    type: selectbox
+    question: "Which problems should it show?"
+    options: ["Medium and up", "High and Critical", "Everything including info"]
+  - id: detect_stack
+    type: selectbox
+    question: "Detect my tech stack first and only run matching checks?"
+    help: "Faster and quieter."
+    options: ["Yes", "No"]
+  - id: pace
+    type: selectbox
+    question: "How hard can it push?"
+    options: ["Gently (50 requests a second)", "Slowly (10 requests a second)"]
+  - id: intrusive
+    type: selectbox
+    question: "Include intrusive checks?"
+    help: "Intrusive checks can change data or trip alarms. Only for a local app, or one you've said you own."
+    options: ["No", "Yes"]
+
+defaults:
+  options:
+    address: "Public"
+    show: "Medium and up"
+    detect_stack: "Yes"
+    pace: "Gently (50 requests a second)"
+    intrusive: "No"
+  run_now: true
+  schedule: {kind: weekly, day: wed, time: "09:00"}
+
+# Choosing these attacks the target: allowed only for a local address, or a public one
+# the owner said they own. Otherwise the framework switches them off and says so.
+active_options:
+  - question: intrusive
+    values: ["Yes"]

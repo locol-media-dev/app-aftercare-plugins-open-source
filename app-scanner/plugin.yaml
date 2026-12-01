@@ -1,0 +1,48 @@
+# Manifest: what this plugin is and what it needs (see README.md).
+name: app-scanner
+version: 0.1.0
+edition: personal
+story: PERS-02
+contract: "^1.4"            # app_scanner, scanner.catalogue, scan.requested (core contract 1.4.0)
+capabilities:
+  app_scanner: {}
+events:                     # delivered implicitly to app_scanner plugins
+  - app.scanner.configured
+  - app.scanner.removed
+  - app.deleted
+owns_holds: []
+sensitive_fields: []
+service_api:
+  - "GET /app-scanner/schedules"
+  - "POST /users/{user_id}/apps/{app_id}/scanners/{scanner}/scans"
+  - "PUT /scans/{run_id}/status"
+  - "PUT /scans/{run_id}/result"
+receives_user_content: "scan.requested carries an app's folder path and addresses; used for the run, never logged or stored"
+state: "./data/app-scanner: store.sqlite (run ids, timers, delivery ids; no paths or addresses), work/<run_id>/ (raw reports, 7 days)"
+scanners:                   # scanner plugins it loads (APP_SCANNER_PLUGINS)
+  - app-scanner-trivy (PERS-03)
+  - app-scanner-nuclei (PERS-04)
+  - app-scanner-zap (PERS-05)
+env:
+  APP_SCANNER_SIGNING_SECRET_FILE: "required"
+  APP_SCANNER_API_TOKEN_FILE: "required"
+  APP_SCANNER_CORE_URL: "http://locol-ai:8000"
+  APP_SCANNER_ROOT_1/2/3: "folders code scans may read; none by default"
+  APP_SCANNER_PLUGINS: "trivy,nuclei,zap"
+  APP_SCANNER_DENY_HOST_PORTS: "Locol's published ports (8000,8501,8080)"
+  APP_SCANNER_CONCURRENCY: "1"
+  APP_SCANNER_QUEUE_LIMIT: "20"
+  APP_SCANNER_MAX_RUN_MINUTES: "15"
+  APP_SCANNER_REPORT_DAYS: "7"
+  TZ: "UTC"
+secrets:
+  - "app-scanner.signing (shared with core; created by app-scanner-init)"
+  - "app-scanner.token (shared with core; created by app-scanner-init)"
+docker_access: "through app-scanner-docker (tecnativa/docker-socket-proxy): containers, images, networks, volumes. Close to root on the host; see README"
+egress:
+  - "scan containers: the scanned app (local or public), scanner databases and templates, public git hosts"
+third_party:
+  - "docker (Python SDK), Apache-2.0"
+  - "tecnativa/docker-socket-proxy, Apache-2.0 (image)"
+  - "alpine/git, GPL-2.0 git in an image pulled at run time, not redistributed"
+  - "scanner images: see each scanner plugin"

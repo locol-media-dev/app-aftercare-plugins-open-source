@@ -3,6 +3,8 @@
 
 import asyncio
 import json
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -114,6 +116,44 @@ def test_not_signed_in_says_what_to_do(client, monkeypatch):
     assert answer["ready"] is False and answer["accepts_user"] is True
     assert "docker compose run --rm claude-sign-in" in answer["message"]
     assert [m["id"] for m in answer["models"]] == ["haiku", "sonnet"]
+
+
+def test_not_signed_in_points_to_the_step_by_step_help(client, monkeypatch):
+    """PERS-08: in container mode the message names the README section."""
+    import runner
+    monkeypatch.setattr(runner, "logged_in", lambda: False)
+    message = send(client, "llm.status.valid.json")[0].json()["message"]
+    assert "'Sign in inside the container'" in message
+
+
+@pytest.mark.parametrize("mode", ["computer", "COMPUTER "])
+def test_computer_mode_says_to_sign_in_on_the_computer(client, monkeypatch, mode):
+    """PERS-07: with the computer's sign-in shared, the fix is on the computer."""
+    import runner
+    monkeypatch.setattr(runner, "logged_in", lambda: False)
+    monkeypatch.setenv("CLAUDE_PLUGIN_SIGN_IN_FROM", mode)
+    message = send(client, "llm.status.valid.json")[0].json()["message"]
+    assert message.startswith("Claude Code on this computer isn't signed in")
+    assert "claude-sign-in" not in message
+
+
+@pytest.mark.parametrize("mode", ["", "container", "somewhere-else"])
+def test_any_other_mode_is_the_container(client, monkeypatch, mode):
+    import runner
+    monkeypatch.setattr(runner, "logged_in", lambda: False)
+    monkeypatch.setenv("CLAUDE_PLUGIN_SIGN_IN_FROM", mode)
+    message = send(client, "llm.status.valid.json")[0].json()["message"]
+    assert "docker compose run --rm claude-sign-in" in message
+
+
+@pytest.mark.parametrize("mode", ["computer", "container"])
+def test_not_ready_messages_fit_the_contract(client, monkeypatch, mode):
+    """llm-status-answer.schema.json: plain text, one line, 300 characters at most."""
+    import runner
+    monkeypatch.setattr(runner, "logged_in", lambda: False)
+    monkeypatch.setenv("CLAUDE_PLUGIN_SIGN_IN_FROM", mode)
+    message = send(client, "llm.status.valid.json")[0].json()["message"]
+    assert len(message) <= 300 and "\n" not in message
 
 
 @pytest.mark.usefixtures("signed_in")
@@ -300,7 +340,9 @@ def test_plugin_code_never_handles_claude_credentials():
     """Anthropic's terms: products must not collect, store or intermediate Claude.ai
     credentials or tokens. The plugin's code must not even mention them."""
     banned = ("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat", "setup-token", ".credentials", "oauth-token")
-    offenders = [f"{path.name}: {word}" for path in (ROOT / "src").glob("*.py")
+    files = [*(ROOT / "src").glob("*.py"), *(ROOT / "setup").glob("*")]   # PERS-07: setup too
+    assert any(f.parent.name == "setup" for f in files)
+    offenders = [f"{path.name}: {word}" for path in files
                  for word in banned if word in path.read_text(encoding="utf-8")]
     assert offenders == []
 
@@ -312,3 +354,135 @@ def test_nothing_but_the_owner_pin_and_the_cli_home_is_written(client, monkeypat
     send(client, "llm.generate.valid.json")
     written = sorted(p.relative_to(env / "data").as_posix() for p in (env / "data").rglob("*"))
     assert written == ["home", "owner-user-id"]
+
+
+# ---- sign-in folder (PERS-07) ---------------------------------------------------------------
+
+def test_both_services_mount_the_same_sign_in_folder():
+    """The default is the container's own folder, so nothing changes until it's set."""
+    text = (ROOT / "compose" / "docker-compose.claude-code.yml").read_text(encoding="utf-8")
+    mount = "- ${CLAUDE_SIGN_IN_FOLDER:-./data/claude-code/home/.claude}:/data/home/.claude"
+    before_sign_in, after = text.split("\n  claude-sign-in:")
+    plugin = before_sign_in.split("\n  claude-code:")[1]
+    sign_in = after.split("\n  locol-ai:")[0]
+    assert mount in plugin and mount in sign_in
+    assert "CLAUDE_PLUGIN_SIGN_IN_FROM: ${CLAUDE_PLUGIN_SIGN_IN_FROM:-container}" in plugin
+
+
+def test_init_creates_the_config_folder_before_docker_would(tmp_path):
+    """If Docker created a missing mount source itself, on Linux root would own it."""
+    import init_secret
+    assert init_secret.main(str(tmp_path / "s" / "claude-code.signing"), str(tmp_path / "home")) == 0
+    assert (tmp_path / "home" / ".claude").is_dir()
+    assert list((tmp_path / "home" / ".claude").iterdir()) == []
+
+
+# ---- setup/use-computer-sign-in.sh (PERS-07) ------------------------------------------------
+
+SETUP_SH = ROOT / "setup" / "use-computer-sign-in.sh"
+COMPOSE_LINE = "COMPOSE_FILE=docker-compose.yml:plugins/claude-code/compose/docker-compose.claude-code.yml"
+posix_only = pytest.mark.skipif(os.name == "nt" or not shutil.which("bash"),
+                                reason="runs the bash script; needs a POSIX shell")
+
+
+@pytest.fixture
+def compose_dir(tmp_path):
+    """A fake core compose folder, a fake home, and a bin folder for fake programs."""
+    folder = tmp_path / "compose"
+    folder.mkdir()
+    (folder / "docker-compose.yml").write_text("services: {}\n")
+    (folder / ".env").write_text(f"{COMPOSE_LINE}\nCLAUDE_SIGN_IN_FOLDER=/old/place\nLOCOL_SOMETHING=kept\n")
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    return {"dir": folder, "home": home, "bin": bin_dir, "log": tmp_path / "docker.log"}
+
+
+def fake_program(path: Path, body: str) -> None:
+    path.write_text("#!/usr/bin/env bash\n" + body + "\n", encoding="utf-8", newline="\n")
+    path.chmod(0o755)
+
+
+def run_setup(compose_dir, *args, claude="signed-in", docker_signed_in=True, os_name="Linux",
+              uid="1000"):
+    def answer(flag):
+        return '{"loggedIn": %s, "email": "someone@example.com"}' % ("true" if flag else "false")
+    if claude == "signed-in":
+        fake_program(compose_dir["bin"] / "claude", f"echo '{answer(True)}'")
+    elif claude == "signed-out":
+        fake_program(compose_dir["bin"] / "claude", f"echo '{answer(False)}'; exit 1")
+    fake_program(compose_dir["bin"] / "docker",
+                 f'echo "$*" >> "{compose_dir["log"]}"\n'
+                 f'case "$*" in *"auth status"*) echo \'{answer(docker_signed_in)}\' ;; esac')
+    env = {"PATH": f"{compose_dir['bin']}:/usr/bin:/bin", "HOME": str(compose_dir["home"]),
+           "CLAUDE_SETUP_OS": os_name, "CLAUDE_SETUP_UID": uid}
+    return subprocess.run(["bash", str(SETUP_SH), *args], cwd=compose_dir["dir"], env=env,
+                          capture_output=True, text=True, input="")
+
+
+def env_lines(compose_dir):
+    return (compose_dir["dir"] / ".env").read_text().splitlines()
+
+
+def docker_calls(compose_dir):
+    log = compose_dir["log"]
+    return log.read_text().splitlines() if log.exists() else []
+
+
+@posix_only
+def test_setup_shares_the_folder_and_keeps_every_other_line(compose_dir):
+    done = run_setup(compose_dir, "--yes")
+    assert done.returncode == 0, done.stdout + done.stderr
+    folder = str((compose_dir["home"] / ".claude").resolve())
+    assert env_lines(compose_dir) == [COMPOSE_LINE, "LOCOL_SOMETHING=kept",
+                                      f"CLAUDE_SIGN_IN_FOLDER={folder}",
+                                      "CLAUDE_PLUGIN_SIGN_IN_FROM=computer"]
+    assert docker_calls(compose_dir)[0] == "compose up -d claude-code"
+    assert "Locol now uses the Claude Code sign-in on this computer" in done.stdout
+    assert "someone@example.com" not in done.stdout + done.stderr   # only loggedIn is used
+
+
+@posix_only
+def test_setup_asks_first_and_no_means_nothing_changes(compose_dir):
+    before = env_lines(compose_dir)
+    done = run_setup(compose_dir)                       # stdin is empty: not a yes
+    assert done.returncode == 1
+    assert "Share it? [y/N]" in done.stdout and "Nothing changed." in done.stdout
+    assert env_lines(compose_dir) == before and docker_calls(compose_dir) == []
+
+
+@posix_only
+@pytest.mark.parametrize("kwargs, words", [
+    ({"os_name": "Darwin"}, "On a Mac, Claude Code keeps its sign-in in the Keychain"),
+    ({"claude": "missing"}, "Claude Code isn't installed on this computer"),
+    ({"claude": "signed-out"}, "Claude Code is installed but not signed in"),
+    ({"uid": "1001"}, "Your user ID is 1001"),
+])
+def test_setup_changes_nothing_when_it_cant_share(compose_dir, kwargs, words):
+    before = env_lines(compose_dir)
+    done = run_setup(compose_dir, "--yes", **kwargs)
+    assert done.returncode == 1 and words in done.stdout
+    assert env_lines(compose_dir) == before and docker_calls(compose_dir) == []
+
+
+@posix_only
+def test_setup_needs_the_plugin_turned_on(compose_dir):
+    (compose_dir["dir"] / ".env").write_text("LOCOL_SOMETHING=kept\n")
+    done = run_setup(compose_dir, "--yes")
+    assert done.returncode == 1 and "isn't turned on yet" in done.stdout
+
+
+@posix_only
+def test_setup_says_so_when_the_container_sees_no_sign_in(compose_dir):
+    done = run_setup(compose_dir, "--yes", docker_signed_in=False)
+    assert done.returncode == 1 and "doesn't see a sign-in yet" in done.stdout
+
+
+@posix_only
+def test_setup_undo_removes_its_lines_only(compose_dir):
+    run_setup(compose_dir, "--yes")
+    done = run_setup(compose_dir, "--undo")
+    assert done.returncode == 0
+    assert env_lines(compose_dir) == [COMPOSE_LINE, "LOCOL_SOMETHING=kept"]
+    assert docker_calls(compose_dir)[-1] == "compose up -d claude-code"

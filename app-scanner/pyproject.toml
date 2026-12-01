@@ -1,0 +1,24 @@
+[project]
+name = "locol-app-scanner"
+version = "0.1.0"
+description = "Locol Content AI personal-edition plugin: scanners for the apps you're building, each scan in its own container (PERS-02)"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+    "docker>=7.1.0",
+    "fastapi>=0.116.1",
+    "httpx>=0.28.1",
+    "pyyaml>=6.0.2",
+    "tzdata>=2025.2",  # zoneinfo needs it where the OS has no tz database (Windows, slim images)
+    "uvicorn>=0.35.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "../app-scanner-trivy/tests", "../app-scanner-nuclei/tests", "../app-scanner-zap/tests"]
+pythonpath = ["src"]
