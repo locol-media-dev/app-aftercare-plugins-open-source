@@ -19,7 +19,7 @@ Command: `trivy fs /src --scanners … --severity … [--ignore-unfixed] --skip-
 node_modules,.git,.venv,venv,dist,build,.next --format json --cache-dir /cache --timeout 10m`.
 Read-only root filesystem; the code is mounted read-only.
 
-- **Database:** kept in the volume `locol-app-scanner-cache-trivy`. Trivy updates it
+- **Database:** kept in the volume `aftercare-app-scanner-cache-trivy`. Trivy updates it
   itself; the first scan downloads it. If a download fails, the scan tries once more
   with the cached database.
 - **Secrets:** a secret finding says which kind, in which file, on which line, and to

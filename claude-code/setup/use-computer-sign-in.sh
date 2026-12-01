@@ -4,7 +4,7 @@
 # Use the Claude Code sign-in already on this computer (Linux), instead of signing in
 # inside the plugin's container (PERS-07).
 #
-#   cd locol-content-ai/deploy/compose          # the folder with docker-compose.yml
+#   cd app-aftercare/deploy/compose          # the folder with docker-compose.yml
 #   plugins/claude-code/setup/use-computer-sign-in.sh           # share it
 #   plugins/claude-code/setup/use-computer-sign-in.sh --undo    # stop sharing
 #
@@ -37,10 +37,10 @@ done
 
 say() { printf '%s\n' "$*"; }
 
-container_hint="Sign in inside Locol's container instead: docker compose run --rm claude-sign-in (see 'Sign in inside the container' in the plugin README)."
+container_hint="Sign in inside App Aftercare's container instead: docker compose run --rm claude-sign-in (see 'Sign in inside the container' in the plugin README)."
 
 if [ ! -f docker-compose.yml ]; then
-  say "Run this from the folder that has Locol's docker-compose.yml (locol-content-ai/deploy/compose)."
+  say "Run this from the folder that has App Aftercare's docker-compose.yml (app-aftercare/deploy/compose)."
   exit 1
 fi
 
@@ -68,7 +68,7 @@ logged_in() {
 }
 
 restart_plugin() {
-  say "Restarting Locol's Claude Code container…"
+  say "Restarting App Aftercare's Claude Code container…"
   docker compose up -d claude-code
 }
 
@@ -76,13 +76,13 @@ if $UNDO; then
   unset_env CLAUDE_SIGN_IN_FOLDER
   unset_env CLAUDE_PLUGIN_SIGN_IN_FROM
   restart_plugin
-  say "Done. Locol no longer uses this computer's Claude Code sign-in. It's back on the container's own sign-in, if it has one: docker compose run --rm claude-sign-in"
+  say "Done. App Aftercare no longer uses this computer's Claude Code sign-in. It's back on the container's own sign-in, if it has one: docker compose run --rm claude-sign-in"
   exit 0
 fi
 
 os="${CLAUDE_SETUP_OS:-$(uname -s)}"
 if [ "$os" = "Darwin" ]; then
-  say "On a Mac, Claude Code keeps its sign-in in the Keychain, which Locol can't share. $container_hint"
+  say "On a Mac, Claude Code keeps its sign-in in the Keychain, which App Aftercare can't share. $container_hint"
   exit 1
 fi
 
@@ -96,12 +96,12 @@ fi
 # readable by its owner only. So sharing works when that's you.
 uid="${CLAUDE_SETUP_UID:-$(id -u)}"
 if [ "$uid" != "1000" ]; then
-  say "Your user ID is $uid, and Locol's container can only share a sign-in that belongs to user ID 1000. $container_hint"
+  say "Your user ID is $uid, and App Aftercare's container can only share a sign-in that belongs to user ID 1000. $container_hint"
   exit 1
 fi
 
 if ! command -v claude >/dev/null 2>&1; then
-  say "Claude Code isn't installed on this computer. Install it and sign in, then run this again. Or sign in inside Locol's container: docker compose run --rm claude-sign-in"
+  say "Claude Code isn't installed on this computer. Install it and sign in, then run this again. Or sign in inside App Aftercare's container: docker compose run --rm claude-sign-in"
   exit 1
 fi
 
@@ -117,9 +117,9 @@ if [ ! -d "$folder" ]; then
 fi
 folder="$(cd "$folder" && pwd -P)"
 
-say "Locol can use the Claude Code sign-in on this computer, so you don't have to sign in again."
-say "This shares your Claude Code folder ($folder) with Locol's Claude Code container."
-say "That folder also holds your Claude Code history and settings. Locol never opens them, but anything that can read the container could."
+say "App Aftercare can use the Claude Code sign-in on this computer, so you don't have to sign in again."
+say "This shares your Claude Code folder ($folder) with App Aftercare's Claude Code container."
+say "That folder also holds your Claude Code history and settings. App Aftercare never opens them, but anything that can read the container could."
 if ! $ASSUME_YES; then
   printf 'Share it? [y/N] '
   read -r answer || answer=""
@@ -135,10 +135,10 @@ restart_plugin
 
 say "Checking…"
 if docker compose exec -T -e HOME=/data/home claude-code claude auth status --json 2>/dev/null | logged_in; then
-  say "Done. Locol now uses the Claude Code sign-in on this computer. If you sign out of Claude Code here, Locol stops using Claude too. To undo: run this again with --undo."
+  say "Done. App Aftercare now uses the Claude Code sign-in on this computer. If you sign out of Claude Code here, App Aftercare stops using Claude too. To undo: run this again with --undo."
   say "Config Manager → 🤖 LLMs shows Claude in use within a minute."
 else
-  say "The folder is shared, but Claude Code in Locol's container doesn't see a sign-in yet. Wait a few seconds and run: docker compose exec -e HOME=/data/home claude-code claude auth status"
+  say "The folder is shared, but Claude Code in App Aftercare's container doesn't see a sign-in yet. Wait a few seconds and run: docker compose exec -e HOME=/data/home claude-code claude auth status"
   say "If it still says it isn't signed in, undo this (--undo) and $container_hint"
   exit 1
 fi

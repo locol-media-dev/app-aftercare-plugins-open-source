@@ -1,9 +1,9 @@
 # app-scanner: scanners for the apps you're building
 
-Personal edition (Docker Compose). Apache-2.0. Story: PERS-02. Needs Locol Content AI
+Personal edition (Docker Compose). Apache-2.0. Story: PERS-02. Needs App Aftercare
 core with plugin contract **1.4** (CORE-55 … CORE-58: My Apps and app-scanner plugins).
 
-Add it to your Compose install and **🧩 My Apps** appears in Locol. Describe an app
+Add it to your Compose install and **🧩 My Apps** appears in App Aftercare. Describe an app
 once (where its code is, where it runs), choose scanners, and run them now or on a
 schedule. Each scan runs in **its own container**, from that scanner's official image,
 and the results come back to My Apps.
@@ -29,8 +29,8 @@ keeps it to scans is this code:
   and the scanner's own cache volume;
 - no privileges (`cap_drop: ALL`, `no-new-privileges`), memory and CPU limits, a
   deadline, and the container is removed afterwards;
-- scan containers join their own network, `locol-app-scanner-targets`, which none of
-  Locol's services are on. Locol's own ports on this computer are refused.
+- scan containers join their own network, `aftercare-app-scanner-targets`, which none of
+  App Aftercare's services are on. App Aftercare's own ports on this computer are refused.
 
 The framework publishes no port, only core can call it (signed calls), and the proxy
 sits on an internal network shared with the framework alone. Only add it if you're
@@ -51,7 +51,7 @@ comfortable with that, on a machine that's yours.
    TZ=Europe/London                          # schedules run in this time zone
    ```
 3. `docker compose up -d --build`. Core logs `app-scanner: … app scanner`, and **🧩 My
-   Apps** is at the top of Locol's sidebar.
+   Apps** is at the top of App Aftercare's sidebar.
 4. Optional but recommended: `sh plugins/app-scanner/scripts/pin-images.sh` prints each
    image's digest. Add `@sha256:…` to each `scanner.yaml` (and the proxy and git images)
    after you've reviewed that version.
@@ -134,10 +134,10 @@ name both hosts:
 ```yaml
 # e.g. ./plugins-config/plugins.yaml in core's compose folder
 plugins:
-  - { name: claude-code, url: "http://claude-code:8080/hook", contract: "^1.3",
+  - { name: claude-code, url: "http://claude-code:8080/hook", contract: "^2.0",
       signing_secret_file: claude-code.signing,
       llm_provider: { timeout_seconds: 170, default_when_ready: true } }
-  - { name: app-scanner, url: "http://app-scanner:8080/hook", contract: "^1.4",
+  - { name: app-scanner, url: "http://app-scanner:8080/hook", contract: "^2.0",
       signing_secret_file: app-scanner.signing, api_token_file: app-scanner.token, app_scanner: {} }
 ```
 
@@ -145,9 +145,9 @@ and in a small override of your own, last in `COMPOSE_FILE`:
 
 ```yaml
 services:
-  locol-ai:
+  aftercare:
     environment:
-      LOCOL_PLUGINS_ALLOW_HTTP_HOSTS: claude-code,app-scanner
+      AFTERCARE_PLUGINS_ALLOW_HTTP_HOSTS: claude-code,app-scanner
     volumes:
       - ./plugins-config:/plugins-config:ro
 ```
@@ -156,7 +156,7 @@ services:
 
 Take the override out of `COMPOSE_FILE` and `docker compose up -d`. Core is exactly as
 before: no My Apps. Your saved apps stay in core and come back if you add it again.
-`docker volume ls --filter label=locol.app-scanner` lists the scanners' cache volumes
+`docker volume ls --filter label=aftercare.app-scanner` lists the scanners' cache volumes
 if you want them gone too.
 
 ## Limits

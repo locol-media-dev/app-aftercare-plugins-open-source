@@ -3,7 +3,7 @@
 
     APP_SCANNER_SIGNING_SECRET_FILE  the secret core signs calls with (required)
     APP_SCANNER_API_TOKEN_FILE       this plugin's token for core's plugin service API (required)
-    APP_SCANNER_CORE_URL             core's BackEnd on the Compose network (default http://locol-ai:8000)
+    APP_SCANNER_CORE_URL             core's BackEnd on the Compose network (default http://aftercare:8000)
     APP_SCANNER_DATA_DIR             the store and per-run work folders   (default /data)
     APP_SCANNER_SCANNERS_DIR         where scanner plugins are installed  (default /app/scanners)
     APP_SCANNER_PLUGINS              which scanner plugins to load        (default trivy,nuclei,zap)
@@ -11,13 +11,13 @@
                                      you'd type them (C:\\Users\\me\\code, /home/me/code).
                                      Each is mounted read-only at /roots/1 … /roots/3.
     APP_SCANNER_DENY_HOST_PORTS      ports on this computer scanners must never touch
-                                     (default 8000,8501,8080: Locol's own)
+                                     (default 8000,8501,8080: App Aftercare's own)
     APP_SCANNER_CONCURRENCY          scans at once                        (default 1, at most 4)
     APP_SCANNER_QUEUE_LIMIT          scans waiting at most                (default 20)
     APP_SCANNER_MAX_RUN_MINUTES      longest a scan may run, unless its scanner says
                                      less or more                         (default 15)
     APP_SCANNER_TARGET_NETWORK       the Docker network scan containers join
-                                     (default locol-app-scanner-targets)
+                                     (default aftercare-app-scanner-targets)
     APP_SCANNER_REPORT_DAYS          how long raw reports are kept        (default 7)
     DOCKER_HOST                      the Docker socket proxy (tcp://app-scanner-docker:2375)
     TZ                               the time zone schedules run in       (default UTC)
@@ -52,7 +52,7 @@ def api_token() -> str:
 
 
 def core_url() -> str:
-    return os.environ.get("APP_SCANNER_CORE_URL", "http://locol-ai:8000").rstrip("/")
+    return os.environ.get("APP_SCANNER_CORE_URL", "http://aftercare:8000").rstrip("/")
 
 
 def data_dir() -> Path:
@@ -104,7 +104,7 @@ def max_run_seconds() -> int:
 
 
 def target_network() -> str:
-    return os.environ.get("APP_SCANNER_TARGET_NETWORK", "locol-app-scanner-targets")
+    return os.environ.get("APP_SCANNER_TARGET_NETWORK", "aftercare-app-scanner-targets")
 
 
 def report_days() -> int:

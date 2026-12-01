@@ -3,7 +3,7 @@
 # Use the Claude Code sign-in already on this computer (Windows), instead of signing in
 # inside the plugin's container (PERS-07).
 #
-#   cd locol-content-ai\deploy\compose          # the folder with docker-compose.yml
+#   cd app-aftercare\deploy\compose          # the folder with docker-compose.yml
 #   powershell -ExecutionPolicy Bypass -File plugins\claude-code\setup\use-computer-sign-in.ps1
 #   powershell -ExecutionPolicy Bypass -File plugins\claude-code\setup\use-computer-sign-in.ps1 -Undo
 #
@@ -28,7 +28,7 @@ param(
 # below checks its own result instead.
 $ErrorActionPreference = 'Continue'
 $EnvFile = Join-Path (Get-Location) '.env'
-$ContainerHint = "Sign in inside Locol's container instead: docker compose run --rm claude-sign-in (see 'Sign in inside the container' in the plugin README)."
+$ContainerHint = "Sign in inside App Aftercare's container instead: docker compose run --rm claude-sign-in (see 'Sign in inside the container' in the plugin README)."
 
 function Read-EnvLines {
     if (Test-Path $EnvFile) { return @([System.IO.File]::ReadAllLines($EnvFile)) }
@@ -62,13 +62,13 @@ function Test-LoggedIn([string]$StatusJson) {
 }
 
 function Restart-Plugin {
-    Write-Host "Restarting Locol's Claude Code container..."
+    Write-Host "Restarting App Aftercare's Claude Code container..."
     & docker compose up -d claude-code
     if ($LASTEXITCODE -ne 0) { throw "docker compose up failed (exit $LASTEXITCODE)." }
 }
 
 if (-not (Test-Path (Join-Path (Get-Location) 'docker-compose.yml'))) {
-    Write-Host "Run this from the folder that has Locol's docker-compose.yml (locol-content-ai\deploy\compose)."
+    Write-Host "Run this from the folder that has App Aftercare's docker-compose.yml (app-aftercare\deploy\compose)."
     exit 1
 }
 
@@ -76,7 +76,7 @@ if ($Undo) {
     Clear-EnvKey 'CLAUDE_SIGN_IN_FOLDER'
     Clear-EnvKey 'CLAUDE_PLUGIN_SIGN_IN_FROM'
     Restart-Plugin
-    Write-Host "Done. Locol no longer uses this computer's Claude Code sign-in. It's back on the container's own sign-in, if it has one: docker compose run --rm claude-sign-in"
+    Write-Host "Done. App Aftercare no longer uses this computer's Claude Code sign-in. It's back on the container's own sign-in, if it has one: docker compose run --rm claude-sign-in"
     exit 0
 }
 
@@ -87,7 +87,7 @@ if ($composeFiles -notmatch 'docker-compose\.claude-code\.yml') {
 }
 
 if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
-    Write-Host "Claude Code isn't installed on this computer. Install it and sign in, then run this again. Or sign in inside Locol's container: docker compose run --rm claude-sign-in"
+    Write-Host "Claude Code isn't installed on this computer. Install it and sign in, then run this again. Or sign in inside App Aftercare's container: docker compose run --rm claude-sign-in"
     exit 1
 }
 
@@ -107,9 +107,9 @@ if (-not (Test-Path $folder -PathType Container)) {
 # An absolute path with forward slashes, which Compose accepts on Windows.
 $folder = (Resolve-Path $folder).ProviderPath -replace '\\', '/'
 
-Write-Host "Locol can use the Claude Code sign-in on this computer, so you don't have to sign in again."
-Write-Host "This shares your Claude Code folder ($folder) with Locol's Claude Code container."
-Write-Host "That folder also holds your Claude Code history and settings. Locol never opens them, but anything that can read the container could."
+Write-Host "App Aftercare can use the Claude Code sign-in on this computer, so you don't have to sign in again."
+Write-Host "This shares your Claude Code folder ($folder) with App Aftercare's Claude Code container."
+Write-Host "That folder also holds your Claude Code history and settings. App Aftercare never opens them, but anything that can read the container could."
 if (-not $Yes) {
     $answer = Read-Host 'Share it? [y/N]'
     if (@('y', 'yes') -notcontains "$answer".Trim().ToLower()) {
@@ -126,10 +126,10 @@ Write-Host 'Checking...'
 $check = ''
 try { $check = (& docker compose exec -T -e HOME=/data/home claude-code claude auth status --json 2>$null) -join "`n" } catch { $check = '' }
 if (Test-LoggedIn $check) {
-    Write-Host "Done. Locol now uses the Claude Code sign-in on this computer. If you sign out of Claude Code here, Locol stops using Claude too. To undo: run this again with -Undo."
+    Write-Host "Done. App Aftercare now uses the Claude Code sign-in on this computer. If you sign out of Claude Code here, App Aftercare stops using Claude too. To undo: run this again with -Undo."
     Write-Host "Config Manager -> LLMs shows Claude in use within a minute."
     exit 0
 }
-Write-Host "The folder is shared, but Claude Code in Locol's container doesn't see a sign-in yet. Wait a few seconds and run: docker compose exec -e HOME=/data/home claude-code claude auth status"
+Write-Host "The folder is shared, but Claude Code in App Aftercare's container doesn't see a sign-in yet. Wait a few seconds and run: docker compose exec -e HOME=/data/home claude-code claude auth status"
 Write-Host "If it still says it isn't signed in, undo this (-Undo) and $ContainerHint"
 exit 1

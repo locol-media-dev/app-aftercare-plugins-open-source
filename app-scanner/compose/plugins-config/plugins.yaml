@@ -5,7 +5,7 @@
 plugins:
   - name: app-scanner
     url: http://app-scanner:8080/hook
-    contract: "^1.4"
+    contract: "^2.0"
     signing_secret_file: app-scanner.signing
     # Scans report back through core's plugin service API with this token.
     api_token_file: app-scanner.token

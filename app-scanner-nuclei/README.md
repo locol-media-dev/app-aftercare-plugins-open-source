@@ -21,7 +21,7 @@ address. Only scan apps you own or may test.
   callbacks through ProjectDiscovery's public servers, telling a third party what was
   scanned and what was found. The cost: blind SSRF/RCE-style checks can't confirm.
 - **Always excluded:** `dos` and `fuzz` templates.
-- **Templates** live in the volume `locol-app-scanner-cache-nuclei`. They're updated
+- **Templates** live in the volume `aftercare-app-scanner-cache-nuclei`. They're updated
   before a scan when older than a day; if that fails, the scan uses the ones it has and
   says from when.
 - **Findings** keep the template's name, the matched URL, the remediation and an https

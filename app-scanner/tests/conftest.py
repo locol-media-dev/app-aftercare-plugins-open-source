@@ -132,7 +132,7 @@ def signed(env, event, data, delivery_id="00000000-0000-4000-8000-00000000abcd")
     body = json.dumps({"event": event, "version": 1, "delivery_id": delivery_id,
                        "occurred_at": "2026-10-10T00:00:00+00:00", "data": data}).encode()
     timestamp = env.fixture["verify_at"]
-    headers = {"Content-Type": "application/json", "X-Locol-Event": event, "X-Locol-Delivery": delivery_id,
-               "X-Locol-Timestamp": str(timestamp), "X-Locol-Contract-Version": "1.4.0",
-               "X-Locol-Signature": signature_for(env.fixture["signing_secret"].encode(), timestamp, body)}
+    headers = {"Content-Type": "application/json", "X-Aftercare-Event": event, "X-Aftercare-Delivery": delivery_id,
+               "X-Aftercare-Timestamp": str(timestamp), "X-Aftercare-Contract-Version": "2.0.0",
+               "X-Aftercare-Signature": signature_for(env.fixture["signing_secret"].encode(), timestamp, body)}
     return body, headers

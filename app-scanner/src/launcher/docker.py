@@ -30,7 +30,7 @@ from launcher.base import OUTPUT_LIMIT, Box, Launcher, Outcome
 from scanner_api import RunSpec
 import settings  # noqa: F401  (target_network)
 
-LABEL = "locol.app-scanner.run"
+LABEL = "aftercare.app-scanner.run"
 HOST_GATEWAY = "host-gateway"
 
 
@@ -85,7 +85,7 @@ class DockerLauncher(Launcher):
             client.images.pull(image)
 
     def _ensure_network(self, name: str) -> None:
-        """The targets network: a plain bridge with internet access and none of Locol's
+        """The targets network: a plain bridge with internet access and none of App Aftercare's
         services on it. Created here if the Compose file didn't (it has no service of its
         own, so Compose may not)."""
         import docker
@@ -93,7 +93,7 @@ class DockerLauncher(Launcher):
         try:
             client.networks.get(name)
         except docker.errors.NotFound:
-            client.networks.create(name, driver="bridge", labels={"locol.app-scanner": "targets"})
+            client.networks.create(name, driver="bridge", labels={"aftercare.app-scanner": "targets"})
 
     def _ensure_volume(self, name: str) -> None:
         import docker
@@ -101,7 +101,7 @@ class DockerLauncher(Launcher):
         try:
             client.volumes.get(name)
         except docker.errors.NotFound:
-            client.volumes.create(name=name, labels={"locol.app-scanner": "cache"})
+            client.volumes.create(name=name, labels={"aftercare.app-scanner": "cache"})
 
     def _mounts(self, box: Box) -> list:
         from docker.types import Mount
@@ -135,7 +135,7 @@ class DockerLauncher(Launcher):
             extra_hosts={"host.docker.internal": HOST_GATEWAY},
             cap_drop=["ALL"], security_opt=["no-new-privileges"], read_only=box.read_only_root,
             mem_limit=box.memory, nano_cpus=int(box.cpus * 1_000_000_000), pids_limit=512,
-            labels={LABEL: box.run_id, "locol.app-scanner.scanner": box.scanner_id, **box.labels},
+            labels={LABEL: box.run_id, "aftercare.app-scanner.scanner": box.scanner_id, **box.labels},
             tmpfs={"/tmp": "rw,size=512m"} if box.read_only_root else None,
             user=box.user,
         )

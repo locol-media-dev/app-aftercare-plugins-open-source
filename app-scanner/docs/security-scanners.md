@@ -1,6 +1,6 @@
 # Security scanners: what they are, and how to add or remove one
 
-This guide is for the person who runs a Locol Content AI install with Docker Compose. It
+This guide is for the person who runs an App Aftercare install with Docker Compose. It
 covers:
 
 - the security scanners that come with the app-scanner plugin;
@@ -18,9 +18,9 @@ There are three layers. Each is added and removed in its own way.
 
 | Layer | What it is | Where it lives | How you add or remove it |
 |---|---|---|---|
-| **The framework** | One plugin service, `app-scanner`. Core talks to it, and it starts the scan containers. With it, **🧩 My Apps** appears in Locol | `app-scanner/` in this repository | The Compose override in `COMPOSE_FILE` (README, "Set-up" and "Turning it off") |
+| **The framework** | One plugin service, `app-scanner`. Core talks to it, and it starts the scan containers. With it, **🧩 My Apps** appears in App Aftercare | `app-scanner/` in this repository | The Compose override in `COMPOSE_FILE` (README, "Set-up" and "Turning it off") |
 | **A scanner plugin** | One folder, `app-scanner-<id>/`: a `scanner.yaml` (what it is, its image, questions and defaults) and a `scanner.py` (how to run it and read its report) | Next to `app-scanner/` | Built into the framework's image, and loaded when its id is in `APP_SCANNER_PLUGINS` (sections 3 to 5) |
-| **A scanner on an app** | A scanner ticked for one app in My Apps, with its options and schedule | Core's database, per user | The app's **🛡️ Scanners** tab in Locol (section 6) |
+| **A scanner on an app** | A scanner ticked for one app in My Apps, with its options and schedule | Core's database, per user | The app's **🛡️ Scanners** tab in App Aftercare (section 6) |
 
 Core never knows a scanner by name. It asks the framework what scanners it offers each
 time the Scanners tab opens (the list is cached for 5 minutes). So adding or removing a
@@ -52,8 +52,8 @@ never copies into a finding, and its limits.
   response bodies are never copied in.
 - **Raw reports may hold sensitive text.** Each run's raw report stays in
   `data/app-scanner/work/<run>/` for 7 days, so treat that folder with care.
-- **Scans are kept apart from Locol.** Scan containers join their own network,
-  `locol-app-scanner-targets`, which none of Locol's services are on. Locol's own ports
+- **Scans are kept apart from App Aftercare.** Scan containers join their own network,
+  `aftercare-app-scanner-targets`, which none of App Aftercare's services are on. App Aftercare's own ports
   are refused.
 - **Images are downloaded, not bundled.** Each image is pulled from its official
   registry the first time it's needed. It isn't shipped with this repository.
@@ -140,8 +140,8 @@ If it doesn't appear:
    - its cache volume, if it had one (Trivy's database, Nuclei's checks):
 
      ```sh
-     docker volume ls --filter label=locol.app-scanner
-     docker volume rm locol-app-scanner-cache-<id>
+     docker volume ls --filter label=aftercare.app-scanner
+     docker volume rm aftercare-app-scanner-cache-<id>
      ```
 
    Without the cache, the scanner downloads its database again if you ever add it back.
@@ -150,7 +150,7 @@ To remove **every** scanner and My Apps itself, take the framework's override ou
 `COMPOSE_FILE` instead (README, "Turning it off"). Core is then exactly as it was
 without plugins.
 
-## 6. Add or remove a scanner for one app (in Locol)
+## 6. Add or remove a scanner for one app (in App Aftercare)
 
 This is what a user does. It doesn't change what's installed.
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Adds the Claude Code plugin to a Locol Content AI Docker Compose install.
+# Adds the Claude Code plugin to an App Aftercare Docker Compose install.
 #
 # Use it next to core's deploy/compose/docker-compose.yml. In that folder's .env:
 #
@@ -29,7 +29,7 @@ services:
     # Creates the signing secret core and the plugin share (never overwrites it), and
     # the empty folder Claude Code will keep its own sign-in in.
     build: ${CLAUDE_PLUGIN_DIR:-./plugins/claude-code}
-    image: locol-claude-code-plugin:local
+    image: aftercare-claude-code-plugin:local
     command: ["uv", "run", "--no-sync", "python", "src/init_secret.py",
               "/plugins-secrets/claude-code.signing", "/data/home"]
     # It also creates home/.claude, so the default mount below is a folder we own.
@@ -40,8 +40,8 @@ services:
 
   claude-code:
     build: ${CLAUDE_PLUGIN_DIR:-./plugins/claude-code}
-    image: locol-claude-code-plugin:local
-    container_name: locol-claude-code
+    image: aftercare-claude-code-plugin:local
+    container_name: aftercare-claude-code
     restart: unless-stopped
     depends_on:
       plugin-init:
@@ -52,7 +52,7 @@ services:
     environment:
       CLAUDE_PLUGIN_SIGNING_SECRET_FILE: /plugins-secrets/claude-code.signing
       CLAUDE_PLUGIN_DATA_DIR: /data
-      # The one Locol username this subscription serves. Empty: the first account that uses it.
+      # The one App Aftercare username this subscription serves. Empty: the first account that uses it.
       CLAUDE_PLUGIN_OWNER_USERNAME: ${CLAUDE_PLUGIN_OWNER_USERNAME:-}
       CLAUDE_PLUGIN_MODELS: ${CLAUDE_PLUGIN_MODELS:-haiku=Claude Haiku (fast),sonnet=Claude Sonnet}
       # "computer" when the computer's own Claude Code folder is shared (below); it only
@@ -87,7 +87,7 @@ services:
     # With the computer's sign-in shared (CLAUDE_SIGN_IN_FOLDER), this acts on that
     # sign-in too: the same folder is mounted here.
     profiles: ["tools"]
-    image: locol-claude-code-plugin:local
+    image: aftercare-claude-code-plugin:local
     depends_on:
       plugin-init:
         condition: service_completed_successfully
@@ -101,16 +101,16 @@ services:
       - ./data/claude-code:/data
       - ${CLAUDE_SIGN_IN_FOLDER:-./data/claude-code/home/.claude}:/data/home/.claude
 
-  locol-ai:
+  aftercare:
     depends_on:
       claude-code:
         condition: service_started
     environment:
-      LOCOL_PLUGINS_ENABLED: "true"
-      LOCOL_PLUGINS_CONFIG_LOCATION: /plugins-config
-      LOCOL_PLUGINS_SECRETS_LOCATION: /plugins-secrets
+      AFTERCARE_PLUGINS_ENABLED: "true"
+      AFTERCARE_PLUGINS_CONFIG_LOCATION: /plugins-config
+      AFTERCARE_PLUGINS_SECRETS_LOCATION: /plugins-secrets
       # Compose has no k8s namespace, so a plugin on plain http must be named here.
-      LOCOL_PLUGINS_ALLOW_HTTP_HOSTS: claude-code
+      AFTERCARE_PLUGINS_ALLOW_HTTP_HOSTS: claude-code
     volumes:
       - ${CLAUDE_PLUGIN_DIR:-./plugins/claude-code}/compose/plugins-config:/plugins-config:ro
       - ./data/plugins-secrets:/plugins-secrets:ro

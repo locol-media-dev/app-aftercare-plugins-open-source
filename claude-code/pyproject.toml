@@ -1,7 +1,7 @@
 [project]
-name = "locol-claude-code-plugin"
+name = "aftercare-claude-code-plugin"
 version = "0.1.0"
-description = "Locol Content AI personal-edition plugin: write with Claude Code on your own Claude subscription (PERS-01)"
+description = "App Aftercare personal-edition plugin: write with Claude Code on your own Claude subscription (PERS-01)"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"

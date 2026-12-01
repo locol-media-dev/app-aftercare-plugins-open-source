@@ -14,7 +14,7 @@ Why each choice:
 - **No tools** (`--tools ""`), **no MCP servers** (`--strict-mcp-config` with no
   `--mcp-config`), **no slash commands**. The prompt carries the user's survey answers,
   which are untrusted text. With no tools, nothing in a prompt can make the CLI read a
-  file, run a command, or call back into Locol. It can only answer.
+  file, run a command, or call back into App Aftercare. It can only answer.
 - **No customisations or settings.**
   - In the container, the CLI has a HOME of its own (CLAUDE_PLUGIN_DATA_DIR/home) and an
     empty temporary working directory, so there's nothing to pick up anyway.
@@ -39,7 +39,7 @@ Why each choice:
   itself or reporting home. Nothing else, and in particular no ANTHROPIC_API_KEY, so
   the CLI can't silently fall back to pay-per-token billing.
 - **A deadline that kills the whole process group** and a semaphore (default 1 at a
-  time), because Locol drafts ideas one after another and a stuck CLI must not pile up.
+  time), because App Aftercare drafts ideas one after another and a stuck CLI must not pile up.
 - **Nothing is logged** except outcome and elapsed time. Never the prompt, the answer,
   or the CLI's own output.
 """

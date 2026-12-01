@@ -110,10 +110,10 @@ def test_queue_full_is_busy(env, monkeypatch):
 
 # ---- addresses ---------------------------------------------------------------------
 
-def test_local_addresses_are_rewritten_and_locols_ports_refused(env):
+def test_local_addresses_are_rewritten_and_aftercares_ports_refused(env):
     import targets
     assert targets.check_url("http://localhost:3000/app", local=True) == "http://host.docker.internal:3000/app"
-    with pytest.raises(targets.TargetError, match="belongs to Locol"):
+    with pytest.raises(targets.TargetError, match="belongs to App Aftercare"):
         targets.check_url("http://localhost:8501", local=True)
     with pytest.raises(targets.TargetError, match="on this computer"):
         targets.check_url("http://192.168.1.5:3000", local=True)

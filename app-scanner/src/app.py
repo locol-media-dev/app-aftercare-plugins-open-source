@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The app-scanner framework: scanners for Locol Content AI's My Apps (contract 1.4, PERS-02).
+"""The app-scanner framework: scanners for App Aftercare's My Apps (contract 1.4, PERS-02).
 
 Core calls POST /hook with signed envelopes:
 
@@ -87,7 +87,7 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="Locol app-scanner framework", lifespan=lifespan)
+app = FastAPI(title="App Aftercare app-scanner framework", lifespan=lifespan)
 
 
 def _docker_ok() -> bool:

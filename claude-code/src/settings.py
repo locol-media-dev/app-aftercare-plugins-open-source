@@ -3,7 +3,7 @@
 
     CLAUDE_PLUGIN_SIGNING_SECRET_FILE  the secret core signs calls with (required)
     CLAUDE_PLUGIN_DATA_DIR             the owner pin, and Claude Code's own home (default /data)
-    CLAUDE_PLUGIN_OWNER_USERNAME       the one Locol username this plugin serves
+    CLAUDE_PLUGIN_OWNER_USERNAME       the one App Aftercare username this plugin serves
                                        (default: the first account that asks)
     CLAUDE_PLUGIN_MODELS               id=label pairs, first is the default
                                        (default "haiku=Claude Haiku (fast),sonnet=Claude Sonnet")
@@ -35,7 +35,7 @@ DEFAULT_MODELS = "haiku=Claude Haiku (fast),sonnet=Claude Sonnet"
 DEFAULT_SIGN_IN_HINT = ("Run: docker compose run --rm claude-sign-in (the plugin README's "
                         "'Sign in inside the container' section shows each step).")
 COMPUTER_NOT_SIGNED_IN = ("Claude Code on this computer isn't signed in. Open a terminal, "
-                          "run claude and sign in. Locol notices within a minute.")
+                          "run claude and sign in. App Aftercare notices within a minute.")
 
 
 def _int(name: str, default: int, low: int, high: int) -> int:

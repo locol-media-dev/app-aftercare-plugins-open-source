@@ -9,9 +9,9 @@ and the result must exist, be a folder, and still sit under /roots/<n>. A symlin
 leads anywhere else fails closed. What gets mounted into the scanner is the *resolved*
 path, relative to the root, so the path checked is the path scanned.
 
-Addresses. Scan containers sit on their own network with none of Locol's services on
+Addresses. Scan containers sit on their own network with none of App Aftercare's services on
 it. A local address (localhost, 127.0.0.1, ::1) is rewritten to host.docker.internal,
-which the launcher maps to the host gateway, and Locol's own published ports are
+which the launcher maps to the host gateway, and App Aftercare's own published ports are
 refused. A public address must resolve to public addresses only.
 
 Known gap: DNS rebinding between this check and the scanner's own lookup. A hostile
@@ -115,7 +115,7 @@ def check_url(url: str, local: bool, resolver: Optional[Resolver] = None) -> str
         if host not in LOCAL_HOSTS and host != HOST_GATEWAY:
             raise TargetError("A local address must be on this computer (localhost).")
         if _port(parts) in settings.deny_host_ports():
-            raise TargetError("That port belongs to Locol itself. Scanners never scan it.")
+            raise TargetError("That port belongs to App Aftercare itself. Scanners never scan it.")
         netloc = f"{HOST_GATEWAY}:{parts.port}" if parts.port else HOST_GATEWAY
         return urlunsplit((parts.scheme, netloc, parts.path, parts.query, ""))
     if parts.scheme != "https":

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Adds the app-scanner framework (Trivy, Nuclei, ZAP) to a Locol Content AI Docker
-# Compose install. My Apps appears in Locol once it's running.
+# Adds the app-scanner framework (Trivy, Nuclei, ZAP) to an App Aftercare Docker
+# Compose install. My Apps appears in App Aftercare once it's running.
 #
 # Use it next to core's deploy/compose/docker-compose.yml. In that folder's .env:
 #
@@ -31,7 +31,7 @@ services:
     build:
       context: ${APP_SCANNER_REPO_DIR:-./plugins}
       dockerfile: app-scanner/Dockerfile
-    image: locol-app-scanner:local
+    image: aftercare-app-scanner:local
     command: ["uv", "run", "--no-sync", "python", "src/init_secret.py", "/plugins-secrets", "app-scanner", "/data"]
     volumes:
       - ./data/plugins-secrets:/plugins-secrets
@@ -63,8 +63,8 @@ services:
       - app-scanner-docker
 
   app-scanner:
-    image: locol-app-scanner:local
-    container_name: locol-app-scanner
+    image: aftercare-app-scanner:local
+    container_name: aftercare-app-scanner
     restart: unless-stopped
     depends_on:
       app-scanner-init:
@@ -77,14 +77,14 @@ services:
     environment:
       APP_SCANNER_SIGNING_SECRET_FILE: /plugins-secrets/app-scanner.signing
       APP_SCANNER_API_TOKEN_FILE: /plugins-secrets/app-scanner.token
-      APP_SCANNER_CORE_URL: http://locol-ai:8000
+      APP_SCANNER_CORE_URL: http://aftercare:8000
       APP_SCANNER_DATA_DIR: /data
       APP_SCANNER_PLUGINS: ${APP_SCANNER_PLUGINS:-trivy,nuclei,zap}
       APP_SCANNER_ROOT_1: ${APP_SCANNER_ROOT_1:-}
       APP_SCANNER_ROOT_2: ${APP_SCANNER_ROOT_2:-}
       APP_SCANNER_ROOT_3: ${APP_SCANNER_ROOT_3:-}
-      # Locol's own published ports: scanners never touch them.
-      APP_SCANNER_DENY_HOST_PORTS: ${LOCOL_BACKEND_PORT:-8000},${LOCOL_WEB_PORT:-8501},8080
+      # App Aftercare's own published ports: scanners never touch them.
+      APP_SCANNER_DENY_HOST_PORTS: ${AFTERCARE_BACKEND_PORT:-8000},${AFTERCARE_WEB_PORT:-8501},8080
       APP_SCANNER_CONCURRENCY: ${APP_SCANNER_CONCURRENCY:-1}
       DOCKER_HOST: tcp://app-scanner-docker:2375
       TZ: ${TZ:-UTC}
@@ -108,16 +108,16 @@ services:
       timeout: 5s
       retries: 3
 
-  locol-ai:
+  aftercare:
     depends_on:
       app-scanner:
         condition: service_started
     environment:
-      LOCOL_PLUGINS_ENABLED: "true"
-      LOCOL_PLUGINS_CONFIG_LOCATION: /plugins-config
-      LOCOL_PLUGINS_SECRETS_LOCATION: /plugins-secrets
+      AFTERCARE_PLUGINS_ENABLED: "true"
+      AFTERCARE_PLUGINS_CONFIG_LOCATION: /plugins-config
+      AFTERCARE_PLUGINS_SECRETS_LOCATION: /plugins-secrets
       # Compose has no k8s namespace, so a plugin on plain http must be named here.
-      LOCOL_PLUGINS_ALLOW_HTTP_HOSTS: app-scanner
+      AFTERCARE_PLUGINS_ALLOW_HTTP_HOSTS: app-scanner
       # Shown next to schedules in My Apps. Same zone as the framework's clock.
       TZ: ${TZ:-UTC}
     volumes:
@@ -129,6 +129,6 @@ networks:
   app-scanner-docker:
     internal: true
   # Scan containers join this one (created by the framework if missing). None of
-  # Locol's services are on it.
+  # App Aftercare's services are on it.
   app-scanner-targets:
-    name: locol-app-scanner-targets
+    name: aftercare-app-scanner-targets

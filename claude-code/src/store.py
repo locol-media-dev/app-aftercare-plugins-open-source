@@ -2,7 +2,7 @@
 """Who this plugin writes for. That's the only state it keeps itself.
 
     CLAUDE_PLUGIN_DATA_DIR/
-      owner-user-id   the one Locol account this plugin serves, pinned on first use
+      owner-user-id   the one App Aftercare account this plugin serves, pinned on first use
       home/           Claude Code's own home folder. The CLI keeps its sign-in here,
                       written by `claude auth login`. This plugin never opens,
                       reads or copies anything in it.
@@ -15,7 +15,7 @@ mounts at home/.claude (PERS-07). Both ways, this plugin never opens that folder
 Anthropic's terms allow for subscriptions: products must not collect, store or
 intermediate Claude.ai credentials or tokens.
 
-**One subscription, one Locol account.** A Claude subscription belongs to one person,
+**One subscription, one App Aftercare account.** A Claude subscription belongs to one person,
 and must not be used on behalf of other users. So:
 
 - with CLAUDE_PLUGIN_OWNER_USERNAME set, only that username is accepted. A value that
@@ -64,7 +64,7 @@ def _read(name: str) -> str:
 
 
 def accepts(user_id: str, username: str) -> bool:
-    """Whether to write for this Locol account (see the module doc)."""
+    """Whether to write for this App Aftercare account (see the module doc)."""
     global _warned
     configured = settings.owner_username()
     if configured is not None:

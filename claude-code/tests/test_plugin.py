@@ -364,7 +364,7 @@ def test_both_services_mount_the_same_sign_in_folder():
     mount = "- ${CLAUDE_SIGN_IN_FOLDER:-./data/claude-code/home/.claude}:/data/home/.claude"
     before_sign_in, after = text.split("\n  claude-sign-in:")
     plugin = before_sign_in.split("\n  claude-code:")[1]
-    sign_in = after.split("\n  locol-ai:")[0]
+    sign_in = after.split("\n  aftercare:")[0]
     assert mount in plugin and mount in sign_in
     assert "CLAUDE_PLUGIN_SIGN_IN_FROM: ${CLAUDE_PLUGIN_SIGN_IN_FROM:-container}" in plugin
 
@@ -391,7 +391,7 @@ def compose_dir(tmp_path):
     folder = tmp_path / "compose"
     folder.mkdir()
     (folder / "docker-compose.yml").write_text("services: {}\n")
-    (folder / ".env").write_text(f"{COMPOSE_LINE}\nCLAUDE_SIGN_IN_FOLDER=/old/place\nLOCOL_SOMETHING=kept\n")
+    (folder / ".env").write_text(f"{COMPOSE_LINE}\nCLAUDE_SIGN_IN_FOLDER=/old/place\nAFTERCARE_SOMETHING=kept\n")
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
     bin_dir = tmp_path / "bin"
@@ -435,11 +435,11 @@ def test_setup_shares_the_folder_and_keeps_every_other_line(compose_dir):
     done = run_setup(compose_dir, "--yes")
     assert done.returncode == 0, done.stdout + done.stderr
     folder = str((compose_dir["home"] / ".claude").resolve())
-    assert env_lines(compose_dir) == [COMPOSE_LINE, "LOCOL_SOMETHING=kept",
+    assert env_lines(compose_dir) == [COMPOSE_LINE, "AFTERCARE_SOMETHING=kept",
                                       f"CLAUDE_SIGN_IN_FOLDER={folder}",
                                       "CLAUDE_PLUGIN_SIGN_IN_FROM=computer"]
     assert docker_calls(compose_dir)[0] == "compose up -d claude-code"
-    assert "Locol now uses the Claude Code sign-in on this computer" in done.stdout
+    assert "App Aftercare now uses the Claude Code sign-in on this computer" in done.stdout
     assert "someone@example.com" not in done.stdout + done.stderr   # only loggedIn is used
 
 
@@ -468,7 +468,7 @@ def test_setup_changes_nothing_when_it_cant_share(compose_dir, kwargs, words):
 
 @posix_only
 def test_setup_needs_the_plugin_turned_on(compose_dir):
-    (compose_dir["dir"] / ".env").write_text("LOCOL_SOMETHING=kept\n")
+    (compose_dir["dir"] / ".env").write_text("AFTERCARE_SOMETHING=kept\n")
     done = run_setup(compose_dir, "--yes")
     assert done.returncode == 1 and "isn't turned on yet" in done.stdout
 
@@ -484,5 +484,5 @@ def test_setup_undo_removes_its_lines_only(compose_dir):
     run_setup(compose_dir, "--yes")
     done = run_setup(compose_dir, "--undo")
     assert done.returncode == 0
-    assert env_lines(compose_dir) == [COMPOSE_LINE, "LOCOL_SOMETHING=kept"]
+    assert env_lines(compose_dir) == [COMPOSE_LINE, "AFTERCARE_SOMETHING=kept"]
     assert docker_calls(compose_dir)[-1] == "compose up -d claude-code"

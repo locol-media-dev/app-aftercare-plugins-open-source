@@ -239,7 +239,7 @@ class Worker:
         return Box(
             run_id=job.run_id, scanner_id=scanner.id, image=scanner.image, work_dir=str(work),
             work_path=scanner.work_path, code_inside=code_inside,
-            cache_volume=f"locol-app-scanner-cache-{scanner.id}" if scanner.cache_path else None,
+            cache_volume=f"aftercare-app-scanner-cache-{scanner.id}" if scanner.cache_path else None,
             cache_path=scanner.cache_path, memory=str(limits.get("memory", "1g")),
             cpus=float(limits.get("cpus", 1.0)), read_only_root=bool(scanner.manifest.get("read_only_root")),
             user=scanner.manifest.get("user"),

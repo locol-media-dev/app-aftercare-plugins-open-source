@@ -3,7 +3,7 @@ name: app-scanner
 version: 0.1.0
 edition: personal
 story: PERS-02
-contract: "^1.4"            # app_scanner, scanner.catalogue, scan.requested (core contract 1.4.0)
+contract: "^2.0"            # app_scanner, scanner.catalogue, scan.requested (core contract 2.0.0: X-Aftercare-* headers)
 capabilities:
   app_scanner: {}
 events:                     # delivered implicitly to app_scanner plugins
@@ -26,10 +26,10 @@ scanners:                   # scanner plugins it loads (APP_SCANNER_PLUGINS)
 env:
   APP_SCANNER_SIGNING_SECRET_FILE: "required"
   APP_SCANNER_API_TOKEN_FILE: "required"
-  APP_SCANNER_CORE_URL: "http://locol-ai:8000"
+  APP_SCANNER_CORE_URL: "http://aftercare:8000"
   APP_SCANNER_ROOT_1/2/3: "folders code scans may read; none by default"
   APP_SCANNER_PLUGINS: "trivy,nuclei,zap"
-  APP_SCANNER_DENY_HOST_PORTS: "Locol's published ports (8000,8501,8080)"
+  APP_SCANNER_DENY_HOST_PORTS: "App Aftercare's published ports (8000,8501,8080)"
   APP_SCANNER_CONCURRENCY: "1"
   APP_SCANNER_QUEUE_LIMIT: "20"
   APP_SCANNER_MAX_RUN_MINUTES: "15"

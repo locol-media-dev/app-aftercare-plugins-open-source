@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Claude Code as an LLM provider for Locol Content AI (plugin contract 1.3).
+"""Claude Code as an LLM provider for App Aftercare (plugin contract 1.3).
 
 Core calls POST /hook with two signed provider calls:
 
@@ -25,7 +25,7 @@ import settings
 import store
 from verify import verify_delivery
 
-app = FastAPI(title="Locol Claude Code plugin")
+app = FastAPI(title="App Aftercare Claude Code plugin")
 
 
 def _not_ready_message() -> str:
