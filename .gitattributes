@@ -1,0 +1,4 @@
+# Shell scripts must keep LF endings: a CRLF line breaks them in bash (Linux, Mac, Git
+# Bash and inside containers), and core.autocrlf=true on Windows would otherwise write
+# them out with CRLF on checkout. The bundle and local-docker copy them as they are.
+*.sh text eol=lf

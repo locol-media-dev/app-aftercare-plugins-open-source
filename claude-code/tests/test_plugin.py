@@ -486,3 +486,160 @@ def test_setup_undo_removes_its_lines_only(compose_dir):
     assert done.returncode == 0
     assert env_lines(compose_dir) == [COMPOSE_LINE, "AFTERCARE_SOMETHING=kept"]
     assert docker_calls(compose_dir)[-1] == "compose up -d claude-code"
+
+
+# ---- install manifest (PERS-09) ---------------------------------------------------------------
+# Core's installer validates the manifest itself (contract/install/). These tests check the
+# parts that tie it to this folder, without a YAML parser (not a dependency here).
+
+MANIFEST = ROOT / "aftercare-install.yaml"
+
+
+def manifest_value(key):
+    for line in MANIFEST.read_text(encoding="utf-8").splitlines():
+        if line.startswith(f"{key}:"):
+            return line.split(":", 1)[1].strip().strip('"')
+    raise AssertionError(f"{key} missing from aftercare-install.yaml")
+
+
+def test_manifest_points_at_files_that_exist_and_agree():
+    assert manifest_value("install_manifest") == "1"
+    assert manifest_value("name") == "claude-code" == manifest_value("http_host")
+    assert manifest_value("build") == "local"     # Claude Code is downloaded at build, never shipped
+    for key in ("compose_override", "plugins_yaml_entry"):
+        assert (ROOT / manifest_value(key)).is_file()
+    text = MANIFEST.read_text(encoding="utf-8")
+    assert "  ps1: setup/after-start.ps1" in text and "  sh: setup/after-start.sh" in text
+    entry = (ROOT / manifest_value("plugins_yaml_entry")).read_text(encoding="utf-8")
+    assert "- name: claude-code" in entry and "url: http://claude-code:8080/hook" in entry
+    assert "\n  claude-code:\n" in (ROOT / manifest_value("compose_override")).read_text(encoding="utf-8")
+
+
+def test_manifest_asks_only_plugin_owned_keys():
+    keys = [line.split(":", 1)[1].strip() for line in MANIFEST.read_text(encoding="utf-8").splitlines()
+            if line.strip().startswith("- key:")]
+    assert keys == ["CLAUDE_PLUGIN_OWNER_USERNAME"]
+
+
+def test_vendored_contract_has_the_install_manifest_format():
+    schema = json.loads((ROOT / "contract" / "install" / "install-manifest.schema.json").read_text(encoding="utf-8"))
+    assert schema["properties"]["install_manifest"]["const"] == 1
+
+
+# ---- sign-in survives refreshes (PERS-10) -----------------------------------------------------
+
+COMPOSE = ROOT / "compose" / "docker-compose.claude-code.yml"
+
+
+def compose_service(name):
+    text = COMPOSE.read_text(encoding="utf-8")
+    block = text.split(f"\n  {name}:\n", 1)[1]
+    return block.split("\n  aftercare:\n")[0].split("\n  claude-sign-in:\n")[0]
+
+
+def test_both_cli_services_keep_their_home_in_the_bind_mounted_data_folder():
+    for service in ("claude-code", "claude-sign-in"):
+        assert "- ./data/claude-code:/data" in compose_service(service)
+    assert "HOME: /data/home" in compose_service("claude-sign-in")
+
+
+def test_the_plugin_runs_the_cli_with_that_same_home(env):
+    import runner
+    assert runner.environment()["HOME"] == str(env / "data" / "home")
+
+
+def test_no_docker_volume_could_hold_the_sign_in():
+    text = COMPOSE.read_text(encoding="utf-8")
+    assert "\nvolumes:" not in text            # no named volumes: everything is in ./data
+    dockerfile = [line for line in (ROOT / "Dockerfile").read_text(encoding="utf-8").splitlines()
+                  if line.strip() and not line.lstrip().startswith("#")]
+    assert not any(line.upper().startswith("VOLUME") for line in dockerfile)
+    assert not any("/data/" in line for line in dockerfile)   # the image writes nothing in there
+
+
+# ---- setup/after-start.sh (PERS-09, PERS-10) ------------------------------------------------
+
+AFTER_SH = ROOT / "setup" / "after-start.sh"
+
+
+def run_after_start(compose_dir, signed_in=False, sign_in_works=True, noninteractive="0",
+                    reason="install", os_name="Linux", host_claude="missing"):
+    state = compose_dir["dir"] / "signed-in"
+    state.write_text("true" if signed_in else "false")
+    fake_program(compose_dir["bin"] / "docker",
+                 f'echo "$*" >> "{compose_dir["log"]}"\n'
+                 f'case "$*" in\n'
+                 f'  *"auth status"*) echo "{{\\"loggedIn\\": $(cat "{state}")}}" ;;\n'
+                 f'  *"run --rm claude-sign-in"*) {"echo true > " + chr(34) + str(state) + chr(34) if sign_in_works else ":"} ;;\n'
+                 f'esac')
+    if host_claude == "signed-in":
+        fake_program(compose_dir["bin"] / "claude", "echo '{\"loggedIn\": true}'")
+    env = {"PATH": f"{compose_dir['bin']}:/usr/bin:/bin", "HOME": str(compose_dir["home"]),
+           "AFTERCARE_INSTALL_NONINTERACTIVE": noninteractive, "AFTERCARE_INSTALL_REASON": reason,
+           "CLAUDE_SETUP_OS": os_name, "CLAUDE_SETUP_UID": "1000", "CLAUDE_SETUP_RETRY_SECONDS": "0"}
+    return subprocess.run(["bash", str(AFTER_SH)], cwd=compose_dir["dir"], env=env,
+                          capture_output=True, text=True, input="")
+
+
+@posix_only
+def test_after_start_does_nothing_when_already_signed_in(compose_dir):
+    done = run_after_start(compose_dir, signed_in=True)
+    assert done.returncode == 0 and "Claude Code is signed in. Nothing to do." in done.stdout
+    assert not any("claude-sign-in" in call for call in docker_calls(compose_dir))
+
+
+@posix_only
+def test_after_start_unattended_never_prompts(compose_dir):
+    done = run_after_start(compose_dir, noninteractive="1")
+    assert done.returncode == 1
+    assert "docker compose run --rm claude-sign-in" in done.stdout
+    assert not any("run --rm claude-sign-in" in call for call in docker_calls(compose_dir))
+
+
+@posix_only
+def test_after_start_explains_a_sign_out_found_on_refresh(compose_dir):
+    done = run_after_start(compose_dir, noninteractive="1", reason="refresh")
+    assert "was set up here before but isn't signed in now" in done.stdout
+
+
+@posix_only
+def test_after_start_signs_in_inside_the_container(compose_dir):
+    done = run_after_start(compose_dir)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Paste it here ONCE" in done.stdout
+    assert "compose run --rm claude-sign-in" in docker_calls(compose_dir)
+    assert "Claude Code is signed in. App Aftercare uses it within a minute." in done.stdout
+
+
+@posix_only
+def test_after_start_reports_a_sign_in_that_didnt_finish(compose_dir):
+    done = run_after_start(compose_dir, sign_in_works=False)
+    assert done.returncode == 1 and "isn't signed in yet" in done.stdout
+
+
+@posix_only
+def test_after_start_offers_the_computers_sign_in_on_linux_then_falls_back(compose_dir):
+    # use-computer-sign-in.sh asks first; empty stdin is a no, so it falls back.
+    done = run_after_start(compose_dir, host_claude="signed-in")
+    assert "Share it? [y/N]" in done.stdout
+    assert "sign in inside App Aftercare's container instead" in done.stdout
+    assert "compose run --rm claude-sign-in" in docker_calls(compose_dir)
+
+
+@posix_only
+def test_after_start_never_offers_sharing_on_a_mac(compose_dir):
+    done = run_after_start(compose_dir, host_claude="signed-in", os_name="Darwin")
+    assert "Share it?" not in done.stdout
+    assert "compose run --rm claude-sign-in" in docker_calls(compose_dir)
+
+
+def test_after_start_ps1_parses():
+    shell = shutil.which("pwsh") or shutil.which("powershell")
+    if not shell:
+        pytest.skip("PowerShell isn't available")
+    path = ROOT / "setup" / "after-start.ps1"
+    check = ("$errors = $null; [System.Management.Automation.Language.Parser]::ParseFile("
+             f"'{path}', [ref]$null, [ref]$errors) | Out-Null; "
+             "if ($errors) { $errors | ForEach-Object { $_.Message }; exit 1 }")
+    result = subprocess.run([shell, "-NoProfile", "-Command", check], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr

@@ -46,6 +46,30 @@ See [src/runner.py](./src/runner.py) for each choice.
 
 ## Add it to your install
 
+**The easy way (PERS-09):**
+1. Download the App Aftercare release **with plugins**
+   (`app-aftercare-<version>-plugins-<version>.zip`).
+2. Extract it and run its installer: `powershell -ExecutionPolicy Bypass -File
+   install.ps1` (Windows), or `bash install.sh` (Linux, Mac).
+3. Say yes to this plugin.
+
+The installer:
+- asks which App Aftercare username should use your subscription;
+- builds the image on your computer, and starts everything;
+- then runs [setup/after-start](./setup/after-start.sh), which signs you in once:
+  - it does nothing if Claude Code is already signed in;
+  - on Windows and Linux, it offers your computer's Claude Code sign-in if you have
+    one;
+  - otherwise it signs you in inside the container (see [Sign in](#sign-in) for both).
+
+The installer itself comes with core. It reads this folder's
+[aftercare-install.yaml](./aftercare-install.yaml).
+
+**Running the installer again**, or rebuilding the image, doesn't sign you out. See
+[Your sign-in](#your-sign-in).
+
+### Adding it by hand
+
 1. **Get the plugin next to core's compose file:**
    ```bash
    cd app-aftercare/deploy/compose            # where docker-compose.yml is
@@ -214,6 +238,27 @@ While Claude Code isn't usable, App Aftercare falls back to *App Aftercare Defau
   signed in on your computer, run the setup script with `-Undo` / `--undo`.
 
 You can also end the session from your Claude account settings.
+
+**What keeps the sign-in, and what loses it** (PERS-10). The sign-in is a file Claude
+Code keeps in `data/claude-code/home/` (or your computer's Claude Code folder), never in
+the image.
+
+These **keep** it:
+- `docker compose build --no-cache claude-code`, and any other rebuild;
+- `docker compose down` / `up -d`, and restarts;
+- re-running the installer: it says "Claude Code is signed in. Nothing to do.";
+- upgrading with the installer's `-From` / `--from`, which moves `data/` across.
+
+These **lose** it:
+- signing out (`claude-sign-in claude auth logout`, or on your computer when its
+  sign-in is shared);
+- ending the session in your Claude account;
+- deleting `data/claude-code/home/`;
+- a **lower** `CLAUDE_CODE_VERSION`: an older Claude Code may not read a sign-in a newer
+  one wrote. Never lower it. Raising it is fine.
+
+If a refresh finds Claude Code signed out, the installer says which of these is likely
+and offers to sign in again.
 
 ## Development
 

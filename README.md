@@ -10,6 +10,25 @@ the cloud uses plugins. Core is unchanged: with `AFTERCARE_PLUGINS_ENABLED` unse
 behaves exactly as if plugins didn't exist, and taking a plugin's override out of
 `COMPOSE_FILE` returns it to that.
 
+## Install App Aftercare with these plugins
+
+Download **`app-aftercare-<core>-plugins-<version>.zip`** (or `.tar.gz`) from this
+repository's releases (PERS-11). It is core's own release package with this repository
+added as `plugins/`. Extract it and run the installer:
+- **Windows:** `powershell -ExecutionPolicy Bypass -File install.ps1`;
+- **Linux, Mac:** `bash install.sh`.
+
+The installer offers each plugin and asks its few questions. It builds the plugin images
+on your computer, starts everything, and walks you through signing in to Claude once.
+Running it again refreshes the install and keeps your answers, data and sign-ins.
+
+The installer is core's (CORE-66). It finds plugins by their `aftercare-install.yaml`
+(CORE-67), so it names none.
+
+Releases: `CORE_VERSION` names the core release the bundle is built on, and
+`.github/workflows/release-bundle.yml` builds the archives when a release is published
+here. Run it by hand to build without publishing.
+
 | Plugin | What it does | Contract | Story |
 |---|---|---|---|
 | [claude-code](./claude-code/) | Writes your drafts with Claude Code on your own Claude subscription. It becomes your default LLM once signed in | `^2.0` (LLM providers) | PERS-01 |

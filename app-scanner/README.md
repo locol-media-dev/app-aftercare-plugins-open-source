@@ -38,6 +38,19 @@ comfortable with that, on a machine that's yours.
 
 ## Set-up
 
+**The easy way (PERS-12):**
+1. Download the App Aftercare release **with plugins**.
+2. Run its installer (`install.ps1` on Windows, `bash install.sh` on Linux and Mac).
+3. Say yes to app-scanner.
+
+It asks for a folder with code to scan and your time zone, builds the image and starts
+everything, using this folder's [aftercare-install.yaml](./aftercare-install.yaml).
+It also merges this plugin's settings with any other plugin's for you (the section
+"Running it next to another plugin" below). More folders: add `APP_SCANNER_ROOT_2` / `_3`
+to `.env` and run the installer again.
+
+**By hand:**
+
 1. Check this repository out inside core's compose folder, as `plugins/`:
    `deploy/compose/plugins/app-scanner/…`.
 2. In core's `deploy/compose/.env`:
@@ -127,9 +140,9 @@ id, the scanner and the stage, never a folder, an address or a finding:
 
 ## Running it next to another plugin
 
-Core reads exactly one `plugins.yaml`, and each plugin's override mounts its own. To run
-this with the Claude Code plugin, make one file with both entries, mount that one, and
-name both hosts:
+The installer does this for you. By hand: core reads exactly one `plugins.yaml`, and each
+plugin's override mounts its own. To run this with the Claude Code plugin, make one file
+with both entries, mount that one, and name both hosts:
 
 ```yaml
 # e.g. ./plugins-config/plugins.yaml in core's compose folder

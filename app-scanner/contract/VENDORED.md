@@ -15,3 +15,5 @@ the tests. The fixtures in `fixtures/` are what the tests replay.
 
 The plugin code doesn't import from here at runtime. `src/verify.py` is its own copy of
 `verify.py`, and a test checks the two stay identical.
+
+Re-vendored on 2026-12-01 from core commit `8bd8ea3` (branch `release-v0.2.0`), which added `install/` (the install manifest, CORE-67) and its CHANGELOG and README entries. Contract version unchanged (2.0.0).

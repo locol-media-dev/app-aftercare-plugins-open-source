@@ -10,6 +10,12 @@ FROM python:3.12-slim
 
 # Pinned: runner.py's flags were checked against this version's `claude --help`.
 # Re-check them when bumping it.
+#
+# Never lower it (PERS-10). The sign-in isn't in this image: it's in ./data/claude-code
+# (or the computer's Claude Code folder), so a rebuild keeps it. But a sign-in written by
+# a newer Claude Code may not be readable by an older one, and then everyone would have
+# to sign in again. For the same reason, this image declares no VOLUME and writes
+# nothing under /data.
 ARG CLAUDE_CODE_VERSION=2.1.220
 
 ENV PYTHONUNBUFFERED=1 \

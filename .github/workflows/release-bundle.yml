@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds the "with plugins" download (PERS-11): core's own release package, unchanged,
+# plus this repository as plugins/. The owner extracts it and runs the installer that
+# core's package already contains (install.ps1 / install.sh, CORE-66). The installer
+# finds each plugins/<folder>/aftercare-install.yaml and offers that plugin.
+#
+#   app-aftercare-<core version>-plugins-<this release>.{zip,tar.gz}
+#
+# Core's package holds no source and pins core's image on GHCR. Nothing here is built or
+# published as an image: plugin images are built on the owner's computer by the
+# installer. Claude Code's must be, because it's downloaded from Anthropic at build time.
+#
+# CORE_VERSION (repo root) names the core release to build on. Core's releases are read
+# from CORE_REPO (a repository variable, default locol-media/app-aftercare). A private
+# core repository needs a CORE_RELEASE_TOKEN secret that can read its releases.
+#
+# Run it by hand (Actions -> Release bundle -> Run workflow) to build without
+# publishing. The archives are then kept as the run's artifact.
+name: Release bundle
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write     # gh release upload, on a release only
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          path: repo
+
+      - name: Build the bundle
+        env:
+          GH_TOKEN: ${{ secrets.CORE_RELEASE_TOKEN || github.token }}
+          CORE_REPO: ${{ vars.CORE_REPO || 'locol-media/app-aftercare' }}
+          # Through the environment, not interpolated into the script: a tag name is text
+          # someone else chose.
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          if [ -n "$TAG_NAME" ]; then
+            case "$TAG_NAME" in
+              v*) PLUGINS_VERSION="${TAG_NAME#v}" ;;
+              *) echo "Error: release tag '$TAG_NAME' must start with v (e.g. v0.3.0)." >&2; exit 1 ;;
+            esac
+          else
+            PLUGINS_VERSION="dev-${GITHUB_SHA::7}"     # a manual run
+          fi
+          CORE_VERSION="$(tr -d ' \r\n' < repo/CORE_VERSION)"
+          CORE_NAME="app-aftercare-$CORE_VERSION"
+          NAME="$CORE_NAME-plugins-$PLUGINS_VERSION"
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+
+          if ! gh release download "v$CORE_VERSION" --repo "$CORE_REPO" --pattern "$CORE_NAME.tar.gz"; then
+            echo "Error: $CORE_REPO has no release v$CORE_VERSION with $CORE_NAME.tar.gz." >&2
+            echo "       Set CORE_VERSION to a core release that has its compose package." >&2
+            exit 1
+          fi
+          tar -xzf "$CORE_NAME.tar.gz"
+          mv "$CORE_NAME" "$NAME"
+
+          # Core's package must carry the installer (CORE-68), or there's nothing to run.
+          for script in install.ps1 install.sh; do
+            test -f "$NAME/$script" || { echo "Error: core $CORE_VERSION's package has no $script (needs CORE-68)." >&2; exit 1; }
+          done
+          test ! -e "$NAME/plugins" || { echo "Error: core's package already has plugins/." >&2; exit 1; }
+
+          # This repository, as plugins/: app-scanner builds from its root (APP_SCANNER_REPO_DIR
+          # defaults to ./plugins), and each plugin's override expects plugins/<name>.
+          mkdir "$NAME/plugins"
+          rsync -a \
+            --exclude .git --exclude .github --exclude .venv --exclude __pycache__ \
+            --exclude .pytest_cache --exclude .ruff_cache --exclude tests --exclude dev-data \
+            --exclude CORE_VERSION \
+            repo/ "$NAME/plugins/"
+
+          for plugin in claude-code app-scanner; do
+            test -f "$NAME/plugins/$plugin/aftercare-install.yaml" \
+              || { echo "Error: plugins/$plugin has no aftercare-install.yaml." >&2; exit 1; }
+          done
+          bash -n "$NAME/install.sh"
+          for script in "$NAME"/plugins/*/setup/*.sh; do bash -n "$script"; done
+          chmod +x "$NAME/install.sh"
+
+          # Core's files keep their GPLv3 notices (LICENSE, COPYRIGHT). The plugins are
+          # separate programs under Apache-2.0, each with its own LICENSE in its folder.
+          cp repo/claude-code/LICENSE "$NAME/PLUGINS-LICENSE"
+          {
+            echo "This download is two separately licensed parts, side by side:"
+            echo ""
+            echo "- App Aftercare core: everything outside plugins/. GPLv3, see LICENSE and COPYRIGHT."
+            echo "  It runs from the published image named in docker-compose.yml."
+            echo "- The open-source plugins: plugins/. Apache-2.0, see PLUGINS-LICENSE and each"
+            echo "  plugin folder's LICENSE. They are separate programs that talk to core over HTTP."
+            echo ""
+            echo "Third-party software a plugin needs, such as Anthropic's Claude Code, is not"
+            echo "included. It is downloaded on your computer when the plugin's image is built."
+          } > "$NAME/PLUGINS-NOTICE"
+
+          zip -qr "$NAME.zip" "$NAME"
+          tar -czf "$NAME.tar.gz" "$NAME"
+          ls -l "$NAME.zip" "$NAME.tar.gz"
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          gh release upload "$TAG_NAME" "$NAME.zip" "$NAME.tar.gz" --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Keep the archives (manual run)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle
+          path: |
+            ${{ env.NAME }}.zip
+            ${{ env.NAME }}.tar.gz

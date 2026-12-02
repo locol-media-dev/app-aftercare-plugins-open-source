@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# How App Aftercare's installer adds this plugin (PERS-09; format: contract/install/).
+# The installer asks the question below, adds the override to COMPOSE_FILE, merges the
+# plugins.yaml entry, builds the image on this computer, starts everything, then runs
+# setup/after-start: it does nothing if Claude Code is already signed in, and otherwise
+# walks you through signing in once.
+install_manifest: 1
+name: claude-code
+summary: "Writes your ideas and drafts with Claude Code on your own Claude subscription, instead of a pay-per-token API key."
+compose_override: compose/docker-compose.claude-code.yml
+plugins_yaml_entry: compose/plugins-config/plugins.yaml
+http_host: claude-code
+# Local on purpose: the image downloads Claude Code from Anthropic when it's built, on
+# your computer. Nobody redistributes it.
+build: local
+questions:
+  - key: CLAUDE_PLUGIN_OWNER_USERNAME
+    prompt: "Which App Aftercare username should use your Claude subscription? (Enter: the first account that uses it)"
+    default: ""
+after_start:
+  ps1: setup/after-start.ps1
+  sh: setup/after-start.sh

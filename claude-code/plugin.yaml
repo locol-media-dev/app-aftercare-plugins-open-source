@@ -3,6 +3,7 @@ name: claude-code
 version: 0.1.0
 edition: personal
 story: PERS-01             # sign-in: PERS-07 (the computer's), PERS-08 (inside the container)
+install: aftercare-install.yaml   # core's installer (PERS-09); sign-in survives refreshes (PERS-10)
 contract: "^2.0"            # llm_provider, llm.status, llm.generate (core contract 2.0.0: X-Aftercare-* headers)
 capabilities:
   llm_provider: { timeout_seconds: 170, default_when_ready: true }
