@@ -8,13 +8,14 @@ once (where its code is, where it runs), choose scanners, and run them now or on
 schedule. Each scan runs in **its own container**, from that scanner's official image,
 and the results come back to My Apps.
 
-It ships three scanner plugins, each a folder next to this one:
+It ships four scanner plugins, each a folder next to this one:
 
 | Scanner | Folder | Checks | Default |
 |---|---|---|---|
 | Trivy | [`app-scanner-trivy`](../app-scanner-trivy/) | Vulnerable packages, leaked secrets, risky config in your code | High and Critical, fixable only; run now, then weekly |
 | Nuclei | [`app-scanner-nuclei`](../app-scanner-nuclei/) | Known exposures and CVEs on your running app | Non-intrusive, 50 req/s, no out-of-band calls; run now, then weekly |
 | ZAP | [`app-scanner-zap`](../app-scanner-zap/) | How your web app responds: headers, cookies, leaks | Baseline (passive), real browser for SPAs; run now only |
+| Opengrep | [`app-scanner-opengrep`](../app-scanner-opengrep/) | Security mistakes in your own code, with GitLab's SAST rules | Medium and up, test folders skipped; run now, then weekly |
 
 ## ⚠️ Read this first: it can start containers
 
@@ -185,7 +186,7 @@ if you want them gone too.
 ## Development
 
 ```sh
-uv sync && uv run pytest     # the framework and the three scanners; no Docker, no core
+uv sync && uv run pytest     # the framework and the four scanners; no Docker, no core
 ```
 
 Switching scanners on or off, adding one, or removing one: [docs/security-scanners.md](docs/security-scanners.md).

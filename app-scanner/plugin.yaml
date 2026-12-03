@@ -23,12 +23,13 @@ scanners:                   # scanner plugins it loads (APP_SCANNER_PLUGINS)
   - app-scanner-trivy (PERS-03)
   - app-scanner-nuclei (PERS-04)
   - app-scanner-zap (PERS-05)
+  - app-scanner-opengrep (PERS-13)
 env:
   APP_SCANNER_SIGNING_SECRET_FILE: "required"
   APP_SCANNER_API_TOKEN_FILE: "required"
   APP_SCANNER_CORE_URL: "http://aftercare:8000"
   APP_SCANNER_ROOT_1/2/3: "folders code scans may read; none by default"
-  APP_SCANNER_PLUGINS: "trivy,nuclei,zap"
+  APP_SCANNER_PLUGINS: "trivy,nuclei,zap,opengrep"
   APP_SCANNER_DENY_HOST_PORTS: "App Aftercare's published ports (8000,8501,8080)"
   APP_SCANNER_CONCURRENCY: "1"
   APP_SCANNER_QUEUE_LIMIT: "20"
@@ -40,7 +41,7 @@ secrets:
   - "app-scanner.token (shared with core; created by app-scanner-init)"
 docker_access: "through app-scanner-docker (tecnativa/docker-socket-proxy): containers, images, networks, volumes. Close to root on the host; see README"
 egress:
-  - "scan containers: the scanned app (local or public), scanner databases and templates, public git hosts"
+  - "scan containers: the scanned app (local or public), scanner databases and templates, public git hosts, github.com (the Opengrep binary) and gitlab.com (GitLab's SAST rules)"
 third_party:
   - "docker (Python SDK), Apache-2.0"
   - "tecnativa/docker-socket-proxy, Apache-2.0 (image)"

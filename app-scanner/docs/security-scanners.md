@@ -37,6 +37,7 @@ plugin chooses only the command line. The framework chooses the image (from
 | **Trivy** | `trivy` | Your **code** (a folder, or a public git URL) | Packages with known security holes, secrets left in the code, risky settings in Dockerfiles, Kubernetes and Terraform files | High and Critical only, fixable only. Run now, then weekly on Monday 09:00 | Never. It only reads the folder, mounted read-only |
 | **Nuclei** | `nuclei` | Your **running app**, from outside | Known exposures: an open `.env` or `.git`, admin and debug pages, default logins, known CVEs | Medium and up, tech-stack detection on, 50 requests/second, intrusive checks off, no third-party callbacks. Run now, then weekly on Wednesday 09:00 when the app has a public address | Only if you allow intrusive checks, and only for a local app or one you said you own |
 | **ZAP** | `zap` | Your **running web app**, explored like a visitor | Missing security headers, unsafe cookies, error pages that leak details, mixed content. A full scan also tries SQL injection and XSS | Baseline (looks, doesn't touch), a real browser for single-page apps, 2 minutes of exploring, Medium and up. Run now only, no schedule | Only in **Full** mode, and only for a local app or one you said you own |
+| **Opengrep** | `opengrep` | Your **code** (a folder, or a public git URL) | Security mistakes in the code you wrote: injection, `eval`, weak crypto, TLS checks off, unsafe deserialisation. Uses GitLab's open SAST rules | Medium and up, test folders skipped. Run now, then weekly on Tuesday 09:00. The first run downloads Opengrep and the rules (about 170 MB), each checked against a pinned SHA-256 or commit | Never. It only reads the folder, mounted read-only |
 
 Each scanner's README has the details: its image and version, every option, what it
 never copies into a finding, and its limits.
@@ -44,6 +45,7 @@ never copies into a finding, and its limits.
 - [`app-scanner-trivy`](../../app-scanner-trivy/README.md)
 - [`app-scanner-nuclei`](../../app-scanner-nuclei/README.md)
 - [`app-scanner-zap`](../../app-scanner-zap/README.md)
+- [`app-scanner-opengrep`](../../app-scanner-opengrep/README.md) (also: which of GitLab's rule folders it uses, and their licences)
 
 **What every scanner shares:**
 
@@ -60,8 +62,8 @@ never copies into a finding, and its limits.
 
 ## 3. Switch a scanner that's included on or off
 
-All three scanners are always in the framework's image. `APP_SCANNER_PLUGINS` decides
-which of them load. With it unset, all three load.
+All four scanners are always in the framework's image. `APP_SCANNER_PLUGINS` decides
+which of them load. With it unset, all four load.
 
 In core's `deploy/compose/.env`, for example to offer Trivy and ZAP but not Nuclei:
 
@@ -109,7 +111,7 @@ or someone else has, under a licence you're happy with.
    They need neither Docker nor core.
 5. **Switch it on.** Add its id to `APP_SCANNER_PLUGINS` in core's `.env`. If you never
    set that variable, set it now, listing every scanner you want, for example
-   `trivy,nuclei,zap,<id>`. The default lists only the three that come with it.
+   `trivy,nuclei,zap,opengrep,<id>`. The default lists only the four that come with it.
 6. **Rebuild and restart:** `docker compose up -d --build`.
 7. **Pin its image (optional, recommended):** run `sh plugins/app-scanner/scripts/pin-images.sh`.
    It prints the digest of every scanner's image. After you've reviewed that version,
@@ -137,7 +139,7 @@ If it doesn't appear:
    Step 1 alone is enough to stop it. This step tidies up.
 3. **Optionally, free the disk space:**
    - its image: `docker image rm <image from its scanner.yaml>`;
-   - its cache volume, if it had one (Trivy's database, Nuclei's checks):
+   - its cache volume, if it had one (Trivy's database, Nuclei's checks, Opengrep's binary and rules):
 
      ```sh
      docker volume ls --filter label=aftercare.app-scanner
@@ -158,7 +160,7 @@ This is what a user does. It doesn't change what's installed.
   the scanner. Its options start at their defaults. Choose whether to **run it now** and
   whether to run it **daily or weekly**, then save.
   - A scanner that needs something the app doesn't have is shown but can't be ticked,
-    with the reason. For example, Trivy needs code, and Nuclei and ZAP need an address.
+    with the reason. For example, Trivy and Opengrep need code, and Nuclei and ZAP need an address.
     Add the missing answer in the app's **About** tab.
 - **To remove one:** untick it and save. Its schedule stops, and the framework drops
   its timer. Its past results stay in **📊 Results** and **History** until they age out.

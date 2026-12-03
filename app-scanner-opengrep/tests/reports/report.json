@@ -1,0 +1,46 @@
+{
+  "version": "2.1.0",
+  "results": [
+    {
+      "check_id": "cache.opengrep-2.1.0_sast-rules-v2.10.2.rules.python.eval.python_eval_rule-eval",
+      "path": "/src/app/views.py",
+      "start": {"line": 42, "col": 5, "offset": 900},
+      "end": {"line": 42, "col": 40, "offset": 935},
+      "extra": {
+        "message": "The application was found calling eval with input that may come from a user. Avoid eval; parse the value with a safe parser such as ast.literal_eval instead.",
+        "severity": "WARNING",
+        "metadata": {"cwe": "CWE-95", "category": "security", "security-severity": "High",
+                     "shortDescription": "Improper neutralization of directives in dynamically evaluated code ('Eval Injection')",
+                     "owasp": ["A03:2021-Injection"]},
+        "lines": "    result = eval(request.args['expr'])  # SECRET_TOKEN=tok_live_51Hxyz",
+        "metavars": {"$X": {"abstract_content": "request.args['expr']"}}
+      }
+    },
+    {
+      "check_id": "cache.opengrep-2.1.0_sast-rules-v2.10.2.rules.rules.lgpl.java.webview.rules_lgpl_java_webview_rule-webview-debugging",
+      "path": "/src/android/Main.java",
+      "start": {"line": 7},
+      "extra": {
+        "message": "Remote WebView debugging is enabled.",
+        "severity": "WARNING",
+        "metadata": {"cwe": "CWE-489", "security-severity": "MEDIUM", "shortDescription": "Active debug code"},
+        "lines": "WebView.setWebContentsDebuggingEnabled(true);"
+      }
+    },
+    {
+      "check_id": "cache.opengrep-2.1.0_sast-rules-v2.10.2.rules.go.crypto.go_crypto_rule-weakrandsource",
+      "path": "/src/cmd/token.go",
+      "start": {"line": 3},
+      "extra": {
+        "message": "math/rand is not cryptographically secure.",
+        "severity": "INFO",
+        "metadata": {"cwe": ["CWE-338: Use of Cryptographically Weak PRNG"], "shortDescription": "Use of cryptographically weak PRNG"},
+        "lines": "import \"math/rand\""
+      }
+    }
+  ],
+  "errors": [
+    {"type": "Syntax error", "level": "warn", "path": "/src/app/broken.py", "message": "Syntax error at line 3"}
+  ],
+  "paths": {"scanned": ["/src/app/views.py", "/src/app/broken.py", "/src/android/Main.java", "/src/cmd/token.go"]}
+}

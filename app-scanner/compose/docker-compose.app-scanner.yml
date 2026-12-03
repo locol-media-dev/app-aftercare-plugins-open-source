@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Adds the app-scanner framework (Trivy, Nuclei, ZAP) to an App Aftercare Docker
+# Adds the app-scanner framework (Trivy, Nuclei, ZAP, Opengrep) to an App Aftercare Docker
 # Compose install. My Apps appears in App Aftercare once it's running.
 #
 # Use it next to core's deploy/compose/docker-compose.yml. In that folder's .env:
@@ -79,7 +79,7 @@ services:
       APP_SCANNER_API_TOKEN_FILE: /plugins-secrets/app-scanner.token
       APP_SCANNER_CORE_URL: http://aftercare:8000
       APP_SCANNER_DATA_DIR: /data
-      APP_SCANNER_PLUGINS: ${APP_SCANNER_PLUGINS:-trivy,nuclei,zap}
+      APP_SCANNER_PLUGINS: ${APP_SCANNER_PLUGINS:-trivy,nuclei,zap,opengrep}
       APP_SCANNER_ROOT_1: ${APP_SCANNER_ROOT_1:-}
       APP_SCANNER_ROOT_2: ${APP_SCANNER_ROOT_2:-}
       APP_SCANNER_ROOT_3: ${APP_SCANNER_ROOT_3:-}

@@ -6,7 +6,7 @@
     APP_SCANNER_CORE_URL             core's BackEnd on the Compose network (default http://aftercare:8000)
     APP_SCANNER_DATA_DIR             the store and per-run work folders   (default /data)
     APP_SCANNER_SCANNERS_DIR         where scanner plugins are installed  (default /app/scanners)
-    APP_SCANNER_PLUGINS              which scanner plugins to load        (default trivy,nuclei,zap)
+    APP_SCANNER_PLUGINS              which scanner plugins to load        (default trivy,nuclei,zap,opengrep)
     APP_SCANNER_ROOT_1 … _3          folders on this computer that code scans may read, as
                                      you'd type them (C:\\Users\\me\\code, /home/me/code).
                                      Each is mounted read-only at /roots/1 … /roots/3.
@@ -68,7 +68,7 @@ def scanners_dir() -> Path:
 
 
 def enabled_scanners() -> list:
-    raw = os.environ.get("APP_SCANNER_PLUGINS", "trivy,nuclei,zap")
+    raw = os.environ.get("APP_SCANNER_PLUGINS", "trivy,nuclei,zap,opengrep")
     return [s.strip() for s in raw.split(",") if s.strip()]
 
 

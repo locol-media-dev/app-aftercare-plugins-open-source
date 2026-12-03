@@ -1,0 +1,88 @@
+# Opengrep with GitLab's SAST rules, as an app-scanner plugin (PERS-13). Read by the
+# app-scanner framework.
+#
+# Opengrep: https://github.com/opengrep/opengrep, LGPL-2.1. It has no official container
+# image, so the scan runs in a small pinned image (alpine/git, the one the framework
+# already uses to clone repositories) and prepare() downloads Opengrep's static release
+# binary into this scanner's cache volume, checked against the SHA-256 pinned below.
+#
+# Rules: https://gitlab.com/gitlab-org/security-products/sast-rules, cloned at the
+# pinned tag and commit below. Fetched at scan time, never redistributed. Licence is
+# per folder (README): the language folders are MIT, rules/lgpl is LGPL-3.0, rules/lgpl-cc
+# is LGPL-2.1 with the Commons Clause. rules/gitlab is GitLab's EE licence (a paid
+# subscription in production), so it is never copied.
+id: opengrep
+name: Opengrep
+category: Security
+# Pinned. Run app-scanner/scripts/pin-images.sh and add the @sha256 digest you reviewed.
+# The same image (and tag) as the framework's GIT_IMAGE, so it's usually already pulled.
+image: alpine/git:v2.47.2
+needs: [code]
+user: null                 # the image's own user (root, with every capability dropped)
+# Not read-only: Opengrep's 2.x static binary hasn't been checked for what it writes
+# outside HOME and /tmp. Nothing in this image is worth protecting; the code is still
+# mounted read-only.
+read_only_root: false
+work_path: /work
+cache:
+  path: /cache             # the Opengrep binary and the rules, under one folder per pin
+prepare_label: "Downloading Opengrep and GitLab's rules"
+# What a finished prepare() leaves. The path is the pin folder (scanner.py builds it from
+# the two pins below, and a test checks they agree), so bumping either pin makes the
+# framework see "not prepared" and download again.
+expect: {path: "opengrep-2.1.0_sast-rules-v2.10.2", min_files: 100}
+limits:
+  memory: 2g
+  cpus: 1.0
+  timeout_seconds: 900
+
+# Review a bump like a code change: these are what runs against your code.
+opengrep:
+  version: v2.1.0
+  download: https://github.com/opengrep/opengrep/releases/download
+  sha256:                  # from the release's asset digests (GitHub API), 2026-12-02
+    x86_64: d6a68a84c01a3d8ee933f60847decf1b4d0fd7791a26833b32b95922baf28974
+    aarch64: 3abfc87d66f208efd143a1b408d489af934cea7d9968ab1f37dca001f9886092
+rules:
+  repository: https://gitlab.com/gitlab-org/security-products/sast-rules.git
+  tag: v2.10.2
+  commit: 83144bd2ec7d3200cda96347fa923f81c8ad8413     # 2026-11-17, checked after cloning
+  # Only rule-*.yml files from these folders are copied. Never the repository root,
+  # mappings/ or qa/ (non-rule YAML and duplicate rules), and never rules/gitlab (EE).
+  folders: [c, csharp, go, java, javascript, python, scala, rules/lgpl, rules/lgpl-cc]
+
+summary: "Reads your code for security mistakes: injection, unsafe crypto, risky calls."
+explanation: |
+  Opengrep reads your own code, line by line, looking for patterns that are known
+  security mistakes: building SQL or shell commands from user input, eval, weak
+  encryption or random numbers, turning off TLS checks, unsafe deserialisation, and
+  similar. It uses GitLab's open SAST rules, which cover Python, JavaScript and
+  TypeScript, Java and Kotlin, Go, C and C++, C#, Scala, PHP, Ruby, Swift and
+  Objective-C.
+
+  It doesn't run your app, doesn't change your code, and doesn't look at your packages
+  or secrets (Trivy does that). A pattern match is a lead, not proof: some findings
+  will be safe in context. The first run takes longer while it downloads Opengrep and
+  the rules.
+not_checked: "Opengrep doesn't test the running app, check your packages for known holes, or look for secrets."
+
+questions:
+  - id: show
+    type: selectbox
+    question: "Which problems should it show?"
+    options: ["Medium and up", "Serious only (High and Critical)", "Everything"]
+  - id: skip_tests
+    type: selectbox
+    question: "Skip test folders?"
+    help: "Code in tests rarely reaches users, and test code often does unsafe things on purpose."
+    options: ["Yes", "No"]
+
+defaults:
+  options:
+    show: "Medium and up"
+    skip_tests: "Yes"
+  run_now: true
+  schedule: {kind: weekly, day: tue, time: "09:00"}
+
+# Nothing Opengrep does attacks a target: it only reads the folder.
+active_options: []

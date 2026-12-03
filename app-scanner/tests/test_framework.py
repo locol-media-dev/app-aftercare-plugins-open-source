@@ -45,7 +45,7 @@ def test_fixtures_are_accepted_or_refused_as_documented(env, name):
 def test_catalogue_lists_the_loaded_scanners(env):
     answer = hook(env, "scanner.catalogue", {"user_id": "u1"}).json()
     ids = [s["id"] for s in answer["scanners"]]
-    assert ids == ["trivy", "nuclei", "zap"]
+    assert ids == ["trivy", "nuclei", "zap", "opengrep"]
     assert all(s["ready"] for s in answer["scanners"])
     trivy = answer["scanners"][0]
     assert trivy["needs"] == ["code"] and trivy["questions"] and trivy["defaults"]["run_now"] is True
@@ -298,7 +298,7 @@ def test_resync_matches_cores_schedules(env):
     # A scanner this install doesn't load gets no timer.
     env.core.schedules.append({"user_id": "u1", "app_id": "a2", "scanner": "gone",
                                "schedule": {"kind": "daily", "time": "10:00"}})
-    assert scheduler.resync(loaded={"trivy", "nuclei", "zap"}) == 1
+    assert scheduler.resync(loaded={"trivy", "nuclei", "zap", "opengrep"}) == 1
     assert [(t["app_id"], t["scanner"]) for t in store.all_timers()] == [("a1", "zap")]
 
 

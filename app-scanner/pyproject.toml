@@ -20,5 +20,5 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "../app-scanner-trivy/tests", "../app-scanner-nuclei/tests", "../app-scanner-zap/tests"]
+testpaths = ["tests", "../app-scanner-trivy/tests", "../app-scanner-nuclei/tests", "../app-scanner-zap/tests", "../app-scanner-opengrep/tests"]
 pythonpath = ["src"]

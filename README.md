@@ -36,6 +36,7 @@ here. Run it by hand to build without publishing.
 | [app-scanner-trivy](./app-scanner-trivy/) | Scanner plugin: vulnerable packages, leaked secrets and risky config in your code | via app-scanner | PERS-03 |
 | [app-scanner-nuclei](./app-scanner-nuclei/) | Scanner plugin: known exposures and CVEs on your running app | via app-scanner | PERS-04 |
 | [app-scanner-zap](./app-scanner-zap/) | Scanner plugin: how your web app responds (headers, cookies, leaks); passive by default | via app-scanner | PERS-05 |
+| [app-scanner-opengrep](./app-scanner-opengrep/) | Scanner plugin: security mistakes in your own code (Opengrep with GitLab's SAST rules) | via app-scanner | PERS-13 |
 
 ## Rules every plugin here follows
 

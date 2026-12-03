@@ -29,6 +29,7 @@ COPY --chown=app:app app-scanner/src ./src
 COPY --chown=app:app app-scanner-trivy ./scanners/app-scanner-trivy
 COPY --chown=app:app app-scanner-nuclei ./scanners/app-scanner-nuclei
 COPY --chown=app:app app-scanner-zap ./scanners/app-scanner-zap
+COPY --chown=app:app app-scanner-opengrep ./scanners/app-scanner-opengrep
 
 EXPOSE 8080
 CMD ["uv", "run", "--no-sync", "uvicorn", "app:app", "--app-dir", "src", "--host", "0.0.0.0", "--port", "8080"]
