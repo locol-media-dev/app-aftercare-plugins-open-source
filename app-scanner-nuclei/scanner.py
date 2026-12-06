@@ -9,6 +9,14 @@
 - **Templates** live in the scanner's cache volume. Before a scan, if they're older than
   a day, a short update run goes first (prepare). If that fails and there are templates
   already, the scan uses them and says from when; if there are none, it fails.
+- **Tech-stack detection (-as) that recognises nothing** runs no checks and exits 0.
+  parse() reads the output for that and says so, rather than letting it pass as clean.
+- **A dropped target**: Nuclei skips a host after -max-host-error errors and still exits
+  0. parse() fails the run in plain words (or notes it, if something was found first).
+  Local apps get 300 rather than 30, because Docker Desktop's port forwarding drops a
+  few percent of connections under load (measured: every full local scan stopped early).
+- **Threads:** scanner.yaml asks for limits.pids 2048. Loading the checks needs more
+  than the framework's default 512 at times, and Nuclei then crashes.
 - **What never leaves the report folder:** request and response bodies,
   extracted-results and curl-command, which can hold tokens or page content.
 """
@@ -18,6 +26,7 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from scanner_api import Finding, Parsed, RunSpec, ScanError
 
@@ -27,6 +36,14 @@ SEVERITY = {"Medium and up": "medium,high,critical", "High and Critical": "high,
             "Everything including info": "info,low,medium,high,critical"}
 LEVELS = {"critical": "critical", "high": "high", "medium": "medium", "low": "low", "info": "info"}
 RATE = {"Gently (50 requests a second)": "50", "Slowly (10 requests a second)": "10"}
+
+
+LOCAL_HOST = "host.docker.internal"   # what the framework rewrites a local address to
+LOCAL_MAX_HOST_ERRORS = 300
+
+
+def _is_local(url) -> bool:
+    return (urlsplit(url or "").hostname or "").lower() == LOCAL_HOST
 
 
 def _templates(ctx) -> str:
@@ -64,6 +81,13 @@ def build_run(ctx) -> RunSpec:
             # Result lines are dropped from the shown output (output_filter): they're in
             # the report file, and extracted values can hold tokens.
             "-ud", _templates(ctx), "-stats", "-si", "10", "-no-color"]
+    if _is_local(ctx.url):
+        # A local app is reached through Docker Desktop's port forwarding, which times out
+        # a few percent of new connections under a sustained scan. At Nuclei's default
+        # (30 errors and the host is dropped) every full scan of a local app stopped at
+        # 14-29%, while the same scan straight to the container finished. The framework
+        # has already checked the app answers, so allow more. Public addresses keep 30.
+        args += ["-max-host-error", str(LOCAL_MAX_HOST_ERRORS)]
     if ctx.options.get("detect_stack", "Yes") == "Yes":
         args.append("-as")
     return RunSpec(args=args, env=_env(ctx))
@@ -78,6 +102,34 @@ _PERCENT = re.compile(r"\((\d{1,3})%\)")
 NO_TEMPLATES = ("Nuclei had no checks to run: downloading them failed. Check this computer's internet "
                 "connection and run the check again.")
 UNREACHABLE = "Nuclei couldn't reach your app. Is it still running at the address you gave?"
+# -as (detect the tech stack first) runs only the checks tagged with what it recognised.
+# When it recognises nothing it runs no checks at all, exits 0 and finds nothing, which
+# would read as a clean result. It happened on a Streamlit app: 19 requests in all.
+NOTHING_DETECTED = "could not find any templates with tech tag"
+NO_STACK_MATCH = ("Nuclei didn't recognise your app's tech stack, so it ran almost no checks. "
+                  "This isn't a clean result. Run it again with \"Detect my tech stack first\" "
+                  "set to No to run the full set.")
+# Nuclei drops a host after too many errors, prints this, and still exits 0 with whatever
+# it found so far: without a check here that reads as a clean result.
+GAVE_UP = re.compile(r"skipped \S+ from target list as found unresponsive (\d+) times")
+_STATS_JSON = re.compile(r'^\{.*"percent":\s*"(\d{1,3})"', re.MULTILINE)
+
+
+def _gave_up(output: str):
+    """(errors, percent or None) when Nuclei dropped the target partway, else None."""
+    match = GAVE_UP.search((output or "").lower())
+    if not match:
+        return None
+    percents = [int(p) for p in _STATS_JSON.findall(output or "") if int(p) <= 100]
+    return int(match.group(1)), (percents[-1] if percents else None)
+
+
+def _gave_up_message(errors: int, percent, local: bool) -> str:
+    where = f" (at {percent}%)" if percent is not None else ""
+    why = (" On this computer that's usually Docker's port forwarding under load, not your app. "
+           "Try the slower pace." if local else
+           " Your app, or something in front of it, may be limiting requests. Try the slower pace.")
+    return f"Nuclei stopped partway{where}: your app stopped answering {errors} times.{why}"
 
 
 def output_filter(line: str):
@@ -88,8 +140,17 @@ def output_filter(line: str):
 
 
 def progress(line: str):
-    """The stats line's request percentage, which is how far through the scan it is."""
-    if not _STATS.match(line.strip()):
+    """The stats line's request percentage, which is how far through the scan it is.
+
+    With -jsonl, Nuclei 3.3.8 prints its stats as JSON ({"percent":"17",…}), not the
+    "[0:00:10] | … (17%)" line. Before the first request it says 9223372036854775808.
+    """
+    stripped = line.strip()
+    json_stats = _STATS_JSON.match(stripped)
+    if json_stats:
+        value = int(json_stats.group(1))
+        return value if value <= 100 else None
+    if not _STATS.match(stripped):
         return None
     match = _PERCENT.search(line)
     return int(match.group(1)) if match else None
@@ -140,8 +201,17 @@ def parse(report_dir: Path, ctx) -> Parsed:
                 continue
             if isinstance(line, dict):
                 findings.append(_finding(line))
-    message = ""
+    notes = []
+    stopped = _gave_up(getattr(ctx, "output", ""))
+    if stopped:
+        message = _gave_up_message(*stopped, local=_is_local(ctx.url))
+        if not findings:
+            raise ScanError(message)   # nothing found of a partial scan isn't a clean result
+        notes.append(message + " What it found before that is below.")
     if ctx.prepare_failed and ctx.prepared_at:
         when = datetime.fromtimestamp(ctx.prepared_at, timezone.utc).strftime("%d %b %Y")
-        message = f"Using checks from {when}: updating them failed."
-    return Parsed(findings=findings, message=message)
+        notes.append(f"Using checks from {when}: updating them failed.")
+    if (not findings and ctx.options.get("detect_stack", "Yes") == "Yes"
+            and NOTHING_DETECTED in (getattr(ctx, "output", "") or "").lower()):
+        notes.append(NO_STACK_MATCH)
+    return Parsed(findings=findings, message=" ".join(notes))

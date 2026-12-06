@@ -99,6 +99,65 @@ def test_windows_roots_match_case_and_separators(env, monkeypatch):
     assert folder.relative == "my-app" and folder.slot == 1
 
 
+# ---- scanner.folders (📁 Browse…, contract 2.1) -----------------------------------------
+
+def test_folders_without_a_path_lists_the_roots(env):
+    assert hook(env, "scanner.folders", {"user_id": "u1"}).json() == {
+        "folders": [{"name": "/home/you/code", "path": "/home/you/code"}]}
+
+
+def test_folders_lists_only_folders_inside_sorted(env):
+    for name in ("Zeta", "alpha", ".git", "node_modules"):
+        (env.root / name).mkdir()
+    (env.root / "notes.txt").write_text("not a folder")
+    answer = hook(env, "scanner.folders", {"user_id": "u1", "path": "/home/you/code"}).json()
+    assert [f["name"] for f in answer["folders"]] == ["alpha", "my-app", "Zeta"]
+    assert answer["folders"][1]["path"] == "/home/you/code/my-app"
+    assert answer["parent"] is None and answer["truncated"] is False
+
+
+def test_folders_one_level_down_has_a_parent(env):
+    (env.root / "my-app" / "web").mkdir()
+    answer = hook(env, "scanner.folders", {"user_id": "u1", "path": "/home/you/code/my-app/"}).json()
+    assert answer["folders"] == [{"name": "web", "path": "/home/you/code/my-app/web"}]
+    assert answer["parent"] == "/home/you/code"
+
+
+@pytest.mark.parametrize("value, fragment", [
+    ("/home/someone-else", "isn't inside APP_SCANNER_ROOT_*"),
+    ("/home/you/code/../etc", "isn't allowed"),
+    ("/home/you/code/missing", "doesn't exist"),
+])
+def test_folders_outside_the_roots_are_refused(env, value, fragment):
+    answer = hook(env, "scanner.folders", {"user_id": "u1", "path": value}).json()
+    assert answer["folders"] == [] and fragment in answer["message"]
+
+
+def test_folders_leave_out_links_out_of_a_root(env, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    try:
+        (env.root / "sneaky").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks not available here")
+    answer = hook(env, "scanner.folders", {"user_id": "u1", "path": "/home/you/code"}).json()
+    assert [f["name"] for f in answer["folders"]] == ["my-app"]
+
+
+def test_folders_are_written_the_way_a_windows_root_is(env, monkeypatch):
+    monkeypatch.setenv("APP_SCANNER_ROOT_1", "C:\\Users\\Me\\Code\\")
+    roots = hook(env, "scanner.folders", {"user_id": "u1"}).json()
+    assert roots["folders"] == [{"name": "C:\\Users\\Me\\Code\\", "path": "C:\\Users\\Me\\Code"}]
+    inside = hook(env, "scanner.folders", {"user_id": "u1", "path": "c:/users/me/code"}).json()
+    assert inside["folders"] == [{"name": "my-app", "path": "C:\\Users\\Me\\Code\\my-app"}]
+
+
+def test_folders_with_no_roots_say_how_to_add_one(env, monkeypatch):
+    monkeypatch.delenv("APP_SCANNER_ROOT_1")
+    answer = hook(env, "scanner.folders", {"user_id": "u1"}).json()
+    assert answer["folders"] == [] and "APP_SCANNER_ROOT_1" in answer["message"]
+
+
 def test_queue_full_is_busy(env, monkeypatch):
     monkeypatch.setenv("APP_SCANNER_QUEUE_LIMIT", "1")
     env.app.setup(launcher=env.launcher)

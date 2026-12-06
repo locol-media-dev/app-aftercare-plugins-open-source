@@ -85,6 +85,9 @@ class Context:
     cache_path: Optional[str] = None
     prepared_at: Optional[float] = None        # when prepare() steps last all succeeded
     prepare_failed: bool = False               # this run's prepare() steps didn't all succeed
+    output: str = ""                           # what the scan printed, unfiltered (its start and
+                                               # end); set before parse(), for what it says
+                                               # but doesn't write to the report
 
 
 class ScanError(Exception):

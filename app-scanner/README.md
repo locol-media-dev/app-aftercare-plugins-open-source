@@ -73,6 +73,13 @@ to `.env` and run the installer again.
 Changing `APP_SCANNER_ROOT_*` needs `docker compose up -d` (they're mounts). Changing
 an app's folder in My Apps doesn't: every scan uses the folder saved at that moment.
 
+**📁 Browse…** beside *Folder path on this computer* (with a 2.1 core) is answered by
+this framework (`scanner.folders`). It lists `APP_SCANNER_ROOT_*`, then the folders
+inside whichever one you open. It shows folder names only, never files, and skips
+dot-folders, `node_modules`, `__pycache__`, `venv`, and links that lead out of the
+root. Each folder goes through the same check a scan gets, so you can only pick a
+folder a scan can read. With no roots set, it says to set `APP_SCANNER_ROOT_1`.
+
 ### Local apps
 
 A local address (`http://localhost:3000`) is reached as `host.docker.internal` from the

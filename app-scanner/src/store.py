@@ -8,6 +8,9 @@ What's in it, and what isn't:
 - timers: (user, app, scanner) -> schedule and when it's next due. Ids and times.
 - meta: small per-scanner facts, e.g. when a scanner's checks were last updated.
 - seen: delivery ids of async events, so a retried delivery is handled once.
+- durations: how long recent successful scans took, per scanner and per "kind" (a short
+  hash of the run's settings), for the estimated progress bar. Seconds and a hash only:
+  the settings themselves aren't recoverable from it.
 
 No secrets, no answers, no paths, no addresses.
 """
@@ -34,6 +37,8 @@ def _connect() -> sqlite3.Connection:
                  "PRIMARY KEY (user_id, app_id, scanner))")
     conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS seen (delivery_id TEXT PRIMARY KEY, at REAL NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS durations (scanner TEXT NOT NULL, kind TEXT NOT NULL, "
+                 "seconds REAL NOT NULL, at REAL NOT NULL)")
     return conn
 
 
@@ -100,6 +105,31 @@ def all_timers() -> list:
 
 def due_timers(now: float) -> list:
     return [t for t in all_timers() if t["next_due"] <= now]
+
+
+# ---- durations ----------------------------------------------------------------------
+
+DURATIONS_KEPT = 10        # per scanner and kind
+DURATIONS_USED = 5         # the typical time is the median of the latest this many
+
+
+def record_duration(scanner: str, kind: str, seconds: float) -> None:
+    now = time.time()
+    _run("INSERT INTO durations (scanner, kind, seconds, at) VALUES (?, ?, ?, ?)",
+         (scanner, kind, float(seconds), now))
+    _run("DELETE FROM durations WHERE scanner = ? AND kind = ? AND rowid NOT IN (SELECT rowid FROM durations "
+         "WHERE scanner = ? AND kind = ? ORDER BY at DESC, rowid DESC LIMIT ?)", (scanner, kind, scanner, kind, DURATIONS_KEPT))
+
+
+def typical_duration(scanner: str, kind: str) -> Optional[float]:
+    """The median of the latest successful scans of this scanner and kind, or None."""
+    rows = _run("SELECT seconds FROM durations WHERE scanner = ? AND kind = ? ORDER BY at DESC, rowid DESC LIMIT ?",
+                (scanner, kind, DURATIONS_USED), fetch=True)
+    values = sorted(r[0] for r in rows)
+    if not values:
+        return None
+    middle = len(values) // 2
+    return values[middle] if len(values) % 2 else (values[middle - 1] + values[middle]) / 2
 
 
 # ---- meta and seen ------------------------------------------------------------------

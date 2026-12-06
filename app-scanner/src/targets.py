@@ -85,6 +85,72 @@ def resolve_code_folder(typed: str) -> CodeFolder:
     raise TargetError(f"That folder isn't inside APP_SCANNER_ROOT_* ({shown}).")
 
 
+# ---- 📁 Browse… (scanner.folders, contract 2.1, CORE-70 / PERS-14) ---------------------
+
+MAX_LISTED = 500
+# Folders nobody keeps an app in, that can hold thousands of entries. Dot-folders
+# (.git, .venv, .next…) are skipped too. The owner can still type any of these.
+SKIPPED_NAMES = {"node_modules", "__pycache__", "venv"}
+_BAD_NAME = re.compile(r"[\x00-\x1f\x7f\\]")
+
+
+def _host_path(host_root: str, relative: str) -> str:
+    """A folder under a root, written the way the owner wrote the root."""
+    sep = "\\" if _WINDOWS.match(host_root) else "/"
+    base = host_root.rstrip("\\/")
+    if not relative:
+        # A bare "/" or "C:\" keeps its separator; anything else loses a trailing one.
+        return base if base and not re.fullmatch(r"[A-Za-z]:", base) else host_root
+    return base + sep + relative.replace("/", sep)
+
+
+def list_folders(typed: Optional[str]) -> dict:
+    """The scanner.folders answer: {folders: [{name, path}], parent, truncated, message}.
+
+    No path: the allowed roots. A path: the folders directly inside it, after the same
+    check a scan gets (resolve_code_folder), so only folders a scan may read are ever
+    listed. A folder that links outside its root is left out. Names only, never files,
+    and nothing is read inside the folders listed.
+    """
+    roots = settings.roots()
+    if not roots:
+        return {"folders": [], "message": "No folders are allowed for code scans. Set APP_SCANNER_ROOT_1 in .env."}
+    if not typed:
+        return {"folders": [{"name": host, "path": _host_path(host, "")}
+                            for host, mount in roots.values() if os.path.isdir(mount)]}
+    try:
+        folder = resolve_code_folder(typed)
+    except TargetError as e:
+        return {"folders": [], "message": str(e)}
+    host, mount = roots[folder.slot]
+    mount_real = os.path.realpath(mount)
+    names = []
+    try:
+        with os.scandir(folder.inside) as entries:
+            for entry in entries:
+                name = entry.name
+                if name.startswith(".") or name in SKIPPED_NAMES or _BAD_NAME.search(name):
+                    continue
+                try:
+                    if not entry.is_dir():  # follows links: a link to a folder counts
+                        continue
+                except OSError:
+                    continue
+                real = os.path.realpath(entry.path)
+                if real != mount_real and not real.startswith(mount_real + os.sep):
+                    continue  # links out of the allowed folder: never offer it
+                names.append(name)
+    except OSError:
+        return {"folders": [], "message": "That folder can't be read."}
+    names.sort(key=str.lower)
+    rel = folder.relative
+    return {
+        "folders": [{"name": n, "path": _host_path(host, f"{rel}/{n}" if rel else n)} for n in names[:MAX_LISTED]],
+        "parent": _host_path(host, rel.rpartition("/")[0]) if rel else None,
+        "truncated": len(names) > MAX_LISTED,
+    }
+
+
 Resolver = Callable[[str], list]
 
 

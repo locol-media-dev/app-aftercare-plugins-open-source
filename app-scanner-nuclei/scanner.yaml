@@ -19,6 +19,10 @@ expect: {path: templates, min_files: 100}
 limits:
   memory: 1g
   cpus: 1.0
+  # Threads count. Loading 7,000+ checks took up to 855 in testing (Go starts one per
+  # file read that blocks); at the framework's default 512 it crashed now and then with
+  # "pthread_create failed". Memory wasn't the cause: 2g crashed just the same.
+  pids: 2048
   timeout_seconds: 1200
 
 summary: "Checks your running app for known exposures and vulnerabilities."

@@ -39,7 +39,8 @@ OPENGREP, RULES = MANIFEST["opengrep"], MANIFEST["rules"]
 # One folder per pair of pins. Matches scanner.yaml's expect.path (a test checks).
 PIN = f"opengrep-{OPENGREP['version'].lstrip('v')}_sast-rules-{RULES['tag']}"
 
-SKIP_DIRS = ["node_modules", ".git", ".venv", "venv", "dist", "build", ".next", "vendor", "target"]
+SKIP_DIRS = ["node_modules", ".git", ".venv", "venv", "dist", "build", ".next", "vendor", "target",
+             ".nuxt", ".svelte-kit", "coverage", ".cache"]
 TEST_DIRS = ["test", "tests", "__tests__", "spec", "testdata"]
 LEVELS = {"critical": "critical", "high": "high", "medium": "medium", "low": "low", "info": "info"}
 # GitLab's rules all say WARNING today and carry the real level in security-severity;
@@ -52,6 +53,13 @@ SHOWN = {"Medium and up": "Medium, High and Critical problems",
          "Serious only (High and Critical)": "High and Critical problems",
          "Everything": "problems of every severity"}
 ENV = {"HOME": "/tmp", "SEMGREP_SEND_METRICS": "off", "OPENGREP_SEND_METRICS": "off", "NO_COLOR": "1"}
+# Opengrep exits non-zero whenever its report lists an error, even one that cost
+# nothing: one of GitLab's ~580 rules not loading in this Opengrep version (a C# rule
+# in v2.10.2) gives exit 2 after a complete scan. So the exit code only says "look at
+# the report", and parse() decides: no report, or nothing scanned with errors listed,
+# is a failure; otherwise the findings stand and the coverage note names what was
+# missed. Above this range is a signal (137 out of memory, killed): still a failure.
+ACCEPT_EXIT_CODES = tuple(range(0, 16))
 
 # Runs in alpine/git with sh. Every value arrives as an argument, never pasted into the
 # script. Each failure prints one plain sentence: the framework shows a prepare step's
@@ -141,11 +149,17 @@ def build_run(ctx) -> RunSpec:
     # --json with --output: findings, with their code lines, go only to the report file.
     # What's printed (and shown under Technical details) is Opengrep's own log.
     args = ["scan", "--config", f"{_pin_dir(ctx)}/rules", "--json", "--output", f"{ctx.work_path}/{REPORT}",
-            "--timeout", "30", "--max-target-bytes", "1000000", "--jobs", "1"]
+            "--timeout", "30", "--max-target-bytes", "1000000", "--jobs", "1",
+            # Every file in the folder, not only what git lists: code the owner (or their
+            # AI builder) just wrote isn't committed yet, and that's the code most worth
+            # checking. The cost is that gitignored output gets read too, which is why
+            # SKIP_DIRS names the usual build and cache folders.
+            "--no-git-ignore"]
     for folder in skip:
         args += ["--exclude", folder]
     args.append("/src")
-    return RunSpec(args=args, env=dict(ENV), entrypoint=[f"{_pin_dir(ctx)}/bin/opengrep"])
+    return RunSpec(args=args, env=dict(ENV), entrypoint=[f"{_pin_dir(ctx)}/bin/opengrep"],
+                   accept_exit_codes=ACCEPT_EXIT_CODES)
 
 
 def explain_failure(outcome):
@@ -200,15 +214,23 @@ def _count(n: int, noun: str) -> str:
     return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
 
 
-def coverage(scanned: int, errors: int, ctx) -> str:
-    """What was read, so "nothing found" can't pass for "all clear". Counts, no paths."""
+def coverage(scanned: int, errors: int, ctx, rule_errors: int = 0) -> str:
+    """What was read, so "nothing found" can't pass for "all clear". Counts, no paths.
+
+    Says plainly when a rule didn't load: that's a problem with the rules, not the app,
+    and without it "What happened" reads the log's errors as a failed scan."""
     shown = SHOWN.get(ctx.options.get("show"), SHOWN["Medium and up"])
     if not scanned:
         return ("Found no files in a language these rules cover (Python, JavaScript/TypeScript, Java, "
                 "Kotlin, Go, C, C#, Scala, PHP, Ruby, Swift, Objective-C), so nothing was checked.")
-    note = f"Checked {_count(scanned, 'file')} with GitLab's SAST rules {RULES['tag']}. Showing {shown}."
+    note = (f"The scan finished. Checked {_count(scanned, 'file')} with GitLab's SAST rules {RULES['tag']}. "
+            f"Showing {shown}.")
     if errors:
         note += f" Opengrep couldn't fully read {_count(errors, 'file')}; Technical details has more."
+    if rule_errors:
+        verb = "wasn't" if rule_errors == 1 else "weren't"
+        note += (f" {_count(rule_errors, 'rule')} {verb} understood by this version of Opengrep and "
+                 f"{'was' if rule_errors == 1 else 'were'} left out: a problem with the rules, not with your app.")
     return note
 
 
@@ -226,6 +248,14 @@ def parse(report_dir: Path, ctx) -> Parsed:
     findings = [f for f in (_finding(r) for r in report.get("results") or [] if isinstance(r, dict))
                 if f.severity in wanted]
     scanned = len((report.get("paths") or {}).get("scanned") or [])
-    errored = {str(e.get("path")) for e in report.get("errors") or [] if isinstance(e, dict) and e.get("path")}
-    return Parsed(findings=findings, message=coverage(scanned, len(errored), ctx),
+    errors = [e for e in report.get("errors") or [] if isinstance(e, dict)]
+    errored = {str(e.get("path")) for e in errors if e.get("path")}
+    # An error with no file is about a rule (or the whole run), not about the app's code.
+    rule_errors = sum(1 for e in errors if not e.get("path") and "rule" in str(e.get("type", "")).lower())
+    if not scanned and not report.get("results") and any(not e.get("path") for e in errors):
+        # Exit codes are accepted wholesale (ACCEPT_EXIT_CODES), so a run that stopped
+        # early must be caught here, not reported as "no files in a language".
+        raise ScanError("Opengrep stopped before it checked any files. What it printed is under "
+                        "Technical details.")
+    return Parsed(findings=findings, message=coverage(scanned, len(errored), ctx, rule_errors),
                   version=f"Opengrep {OPENGREP['version']}, GitLab SAST rules {RULES['tag']}")

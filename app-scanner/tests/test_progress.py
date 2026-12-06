@@ -3,6 +3,7 @@
 No Docker, no core: the fakes in conftest.py stand in for both."""
 
 import json
+import time
 
 from test_framework import TARGET, run_job
 
@@ -90,6 +91,32 @@ def test_running_out_of_memory_says_so(env):
     assert "ran out of memory" in message
 
 
+def test_a_crash_at_the_thread_limit_says_so(env):
+    # Nuclei 3.3.8 at pids 512: the reason comes first, then a long goroutine dump.
+    dump = "\n".join(f"goroutine {i} [select]:\n\truntime.gopark(...)" for i in range(200))
+    env.launcher.outputs = ["", "runtime/cgo: pthread_create failed: Resource temporarily unavailable\n"
+                                "SIGABRT: abort\n" + dump]
+    env.launcher.exit_codes = [0, 2]
+    _kind, _run, status, message = run_job(env, scanner="nuclei")
+    assert status == "failed"
+    assert message.startswith("Nuclei needed more threads than its limit (2048)")
+
+
+def test_scanners_get_their_thread_limit_within_bounds():
+    from worker import _pids
+    assert _pids({}) == 512
+    assert _pids({"pids": 2048}) == 2048
+    assert _pids({"pids": 100000}) == 4096 and _pids({"pids": 1}) == 64
+    assert _pids({"pids": "lots"}) == 512
+
+
+def test_the_box_carries_the_scanners_thread_limit(env):
+    env.launcher.outputs = ["", "[INF] Running scan"]
+    run_job(env, scanner="nuclei")
+    scans = [r for r in env.launcher.runs if r["spec"].entrypoint is None]
+    assert scans and all(r["box"].pids == 2048 for r in scans)
+
+
 def test_a_timeout_says_how_long_it_took(env):
     env.launcher.timed_out = True
     _kind, _run, _status, message = run_job(env)
@@ -158,6 +185,91 @@ def test_output_keeps_the_last_64_kb(env):
     big = "\n".join(f"line {i:06d}" for i in range(20000)) + "\nTHE END"
     kept = output.tail(big)
     assert kept.endswith("THE END") and len(kept.encode()) <= output.LIMIT
+
+
+def test_the_typical_duration_is_the_median_of_recent_scans(env):
+    import store
+    assert store.typical_duration("trivy", "k1") is None
+    for seconds in (10, 200, 30, 40, 50, 60):      # the oldest (10) is past the latest five
+        store.record_duration("trivy", "k1", seconds)
+    assert store.typical_duration("trivy", "k1") == 50
+    assert store.typical_duration("trivy", "other") is None   # another kind isn't mixed in
+    for _ in range(20):
+        store.record_duration("trivy", "k1", 5)
+    rows = store._run("SELECT COUNT(*) FROM durations WHERE scanner = 'trivy' AND kind = 'k1'", fetch=True)
+    assert rows[0][0] == store.DURATIONS_KEPT
+
+
+def test_a_finished_scan_is_timed_and_the_next_one_says_how_long_it_usually_takes(env):
+    _trivy_report(env)
+    run_job(env)                                    # the fake launcher takes 12 s
+    _trivy_report(env)
+    run_job(env, run_id="run-2")
+    assert env.core.steps("run-1")[0] == "Scanning"
+    assert env.core.steps("run-2")[0] == "Scanning (usually under a minute)"
+
+
+def test_a_failed_scan_isnt_timed(env):
+    import store
+    env.launcher.exit_codes = [2]
+    run_job(env)
+    assert store._run("SELECT COUNT(*) FROM durations", fetch=True)[0][0] == 0
+
+
+def test_different_settings_are_timed_apart():
+    from worker import run_kind
+    local = {"url_local": True, "code": None}
+    assert run_kind({"detect_stack": "Yes"}, local) != run_kind({"detect_stack": "No"}, local)
+    assert run_kind({"a": 1, "b": 2}, local) == run_kind({"b": 2, "a": 1}, local)
+    assert len(run_kind({}, local)) == 12
+
+
+def test_the_estimate_fills_in_and_stops_at_95(env, monkeypatch):
+    import worker
+    monkeypatch.setattr(worker, "SEND_EVERY", 0.01)
+    progress = worker.Progress("run-e", None)
+    progress.step("Scanning")
+    progress.estimate(0.02)
+    time.sleep(0.2)
+    progress.stop_estimate()
+    sent = [p["progress"] for p in env.core.progress if p["run_id"] == "run-e" and p["progress"] is not None]
+    assert sent and max(sent) == 95 and sent == sorted(sent)
+
+
+def test_a_measured_percentage_beats_the_estimate(env, monkeypatch):
+    import worker
+    monkeypatch.setattr(worker, "SEND_EVERY", 0.01)
+    nuclei = env.app.state["worker"].scanners["nuclei"]
+    progress = worker.Progress("run-m", nuclei)
+    progress.step("Scanning")
+    progress.estimate(0.02)
+    progress.output('{"duration":"0:00:10","percent":"17"}')
+    time.sleep(0.15)                                # long enough for the estimate to reach 95
+    progress.stop_estimate()
+    assert progress._progress == 17                 # it stopped once a value was measured
+
+
+def test_a_containers_output_keeps_its_start_and_its_end():
+    from launcher.base import OUTPUT_HEAD, OUTPUT_LIMIT, OUTPUT_TAIL
+    from launcher.docker import _OutputBuffer
+    buffer = _OutputBuffer()
+    buffer.add(b"fatal error: the reason\n")
+    for i in range(20000):
+        buffer.add(f"goroutine {i:06d} [select]:\n".encode())
+    buffer.add(b"THE END\n")
+    text = buffer.text()
+    assert text.startswith("fatal error: the reason")
+    assert text.rstrip().endswith("THE END")
+    assert "KB of output left out here" in text
+    assert len(text.encode()) <= OUTPUT_HEAD + OUTPUT_TAIL + 100 < OUTPUT_LIMIT
+
+
+def test_short_output_is_kept_whole():
+    from launcher.docker import _OutputBuffer
+    buffer = _OutputBuffer()
+    buffer.add(b"one\n")
+    buffer.add(b"two\n")
+    assert buffer.text() == "one\ntwo\n"
 
 
 def test_a_scanner_without_the_new_hooks_still_runs(env):

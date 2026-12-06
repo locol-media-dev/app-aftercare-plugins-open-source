@@ -13,7 +13,17 @@ from typing import Callable, Optional
 
 from scanner_api import RunSpec
 
-OUTPUT_LIMIT = 64 * 1024   # the most of a container's output kept (core keeps the same, CORE-62)
+OUTPUT_LIMIT = 64 * 1024   # the most of a run's output kept (core keeps the same, CORE-62)
+# One container's share of that: its first OUTPUT_HEAD bytes and its last OUTPUT_TAIL.
+# The head matters because a crashing program says why first and then dumps its state:
+# a Go crash prints "pthread_create failed" and then thousands of lines of goroutines,
+# and a tail alone kept only the dump. The two add up to less than OUTPUT_LIMIT so the
+# run's other steps ("Downloading the checks") still fit beside it.
+OUTPUT_HEAD = 8 * 1024
+OUTPUT_TAIL = 48 * 1024
+
+PIDS_DEFAULT = 512         # processes and threads in one scan container: a fork-bomb guard
+PIDS_MAX = 4096            # the most a scanner.yaml may ask for (limits.pids)
 
 
 @dataclass
@@ -30,6 +40,7 @@ class Box:
     cache_path: Optional[str] = None
     memory: str = "1g"
     cpus: float = 1.0
+    pids: int = PIDS_DEFAULT          # threads count: Go starts one per blocking file read
     read_only_root: bool = False
     labels: dict = field(default_factory=dict)
 
@@ -38,9 +49,11 @@ class Box:
 class Outcome:
     exit_code: Optional[int]         # None: killed (too long) or never started
     timed_out: bool = False
-    log_tail: str = ""               # the last lines, for the scanner's own error handling
-    output: str = ""                 # everything it printed, the last OUTPUT_LIMIT bytes (PERS-06)
+    log_tail: str = ""               # the last 40 lines, for the scanner's own error handling
+    output: str = ""                 # what it printed: the first OUTPUT_HEAD and last OUTPUT_TAIL
+                                     # bytes, with a note between when some was left out (PERS-06)
     seconds: float = 0.0             # how long it ran
+    log_head: str = ""               # the first 40 lines: where a crash says why
 
 
 class Launcher:

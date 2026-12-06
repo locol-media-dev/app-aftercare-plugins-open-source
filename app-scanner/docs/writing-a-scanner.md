@@ -29,6 +29,8 @@ work_path: /work                 # where the run's work folder is mounted
 user: null                       # "uid:gid" to override the image's user
 cache: { path: /cache }          # optional: a volume of its own, kept between runs
 limits: { memory: 1g, cpus: 1.0, timeout_seconds: 900 }
+# limits.pids: processes AND threads, default 512, at most 4096. Raise it if the tool
+# crashes with "pthread_create failed" (Go starts a thread per blocking file read).
 
 summary: "One line, shown beside the name."
 explanation: |
@@ -64,7 +66,9 @@ def build_run(ctx) -> RunSpec:
     return RunSpec(args=["scan", ctx.url, "--json", f"{ctx.work_path}/report.json"])
 
 def parse(report_dir, ctx) -> Parsed:
-    # Read what you wrote under report_dir. Return Finding objects with ONLY:
+    # ctx.output: what the scan printed (its first 8 KB and last 48 KB), for what the tool
+    # says but doesn't write to its report. Read what you wrote under report_dir.
+    # Return Finding objects with ONLY:
     # severity, title, location, rule_id, fix, reference_url.
     return Parsed(findings=[...], message="", version="")
 
@@ -80,7 +84,8 @@ def output_filter(line):             # what of one output line may be shown; Non
 def progress(line):                  # a percentage from one output line, or None
     return None
 def explain_failure(outcome):        # why it failed, in plain words, or None
-    return None                      # outcome.log_tail: the last 40 lines it printed
+    return None                      # outcome.log_tail / log_head: its last / first 40 lines
+                                     # (a crash says why at the start, then dumps its state)
 ```
 
 And in `scanner.yaml`, optionally:
@@ -103,6 +108,28 @@ results") and sends what your scanner prints, filtered by `output_filter` and th
 masked, every 5 seconds, so it appears under **Technical details** in My Apps. Make
 your tool print progress, not just findings: drop `--quiet`/`-silent`-style flags, keep
 progress bars off, and write findings to the report file.
+
+### Progress
+
+The progress bar in My Apps comes from one of two places:
+
+- **Measured**, when your tool prints how far it is. Write `progress(line)` to read the
+  percentage from one output line (Nuclei's `{"percent":"17",…}` stats line). It's
+  called with each new line as output arrives, and a measured value always wins.
+- **Estimated**, for everything else. The framework times each successful scan,
+  separately for each scanner and each set of options (a short hash of them, in its
+  own store). The next run's step reads "Scanning (usually about 3 min)", and the bar
+  fills in from the time so far against the median of the last five, never past 95%
+  until the scan ends. A first run has no history, so it shows "Scanning" and no bar,
+  unless `scanner.yaml` gives a starting guess:
+
+  ```yaml
+  typical_seconds: 120     # optional: the estimate before any scan has been timed
+  ```
+
+Check what your tool prints before writing `progress()`: Trivy and Opengrep print no
+percentage without a terminal, and ZAP 2.16's scripts (its Automation Framework) print
+only "Job … started/finished" lines, so all three use the estimate.
 
 When it fails, `explain_failure` turns the output into a sentence ("Nuclei had no checks
 to run: downloading them failed"). Without one, the owner sees "‹Scanner› stopped with

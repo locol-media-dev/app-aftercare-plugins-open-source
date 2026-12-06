@@ -43,8 +43,9 @@ class FakeLauncher:
         printed = self.outputs.pop(0) if self.outputs else ""
         if printed and on_output is not None:
             on_output(printed)
-        tail = "\n".join(printed.splitlines()[-40:])
-        return Outcome(exit_code=None if self.timed_out else code, timed_out=self.timed_out, log_tail=tail,
+        lines = printed.splitlines()
+        return Outcome(exit_code=None if self.timed_out else code, timed_out=self.timed_out,
+                       log_tail="\n".join(lines[-40:]), log_head="\n".join(lines[:40]),
                        output=printed, seconds=12.0)
 
     def remove_leftovers(self):

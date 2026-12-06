@@ -102,6 +102,8 @@ def test_defaults_build_the_documented_command(opengrep, module):
     excluded = [args[i + 1] for i, a in enumerate(args) if a == "--exclude"]
     assert "node_modules" in excluded and "tests" in excluded
     assert "auto" not in args and not any(a.startswith(("p/", "r/")) for a in args)
+    # Uncommitted code is scanned too, not only files git tracks.
+    assert "--no-git-ignore" in args
     assert spec.env["SEMGREP_SEND_METRICS"] == "off"
 
 
@@ -155,8 +157,9 @@ def test_parse_maps_findings(opengrep, tmp_path):
 def test_the_default_shows_medium_and_up(opengrep, tmp_path):
     result = parsed(opengrep, tmp_path, show="Medium and up")
     assert sorted(f.severity for f in result.findings) == ["high", "medium"]
-    assert result.message == ("Checked 4 files with GitLab's SAST rules v2.10.2. Showing Medium, High and "
-                              "Critical problems. Opengrep couldn't fully read 1 file; Technical details has more.")
+    assert result.message == ("The scan finished. Checked 4 files with GitLab's SAST rules v2.10.2. Showing "
+                              "Medium, High and Critical problems. Opengrep couldn't fully read 1 file; "
+                              "Technical details has more.")
     serious = parsed(opengrep, tmp_path, show="Serious only (High and Critical)")
     assert [f.severity for f in serious.findings] == ["high"]
 
@@ -164,6 +167,32 @@ def test_the_default_shows_medium_and_up(opengrep, tmp_path):
 def test_nothing_scanned_says_so(opengrep, tmp_path):
     result = parsed(opengrep, tmp_path, {"results": [], "errors": [], "paths": {"scanned": []}})
     assert result.findings == [] and result.message.startswith("Found no files in a language")
+
+
+def test_errors_in_the_report_dont_fail_a_finished_scan(opengrep):
+    # Opengrep exits 2 when one rule doesn't load, after a complete scan (seen with
+    # v2.1.0 and GitLab's rules v2.10.2). The report decides, not the exit code.
+    spec = opengrep.build_run(ctx())
+    assert {0, 1, 2, 7}.issubset(spec.accept_exit_codes) and 137 not in spec.accept_exit_codes
+
+
+def test_a_rule_that_didnt_load_is_named_as_the_rules_problem(opengrep, tmp_path):
+    report = json.loads(REPORT)
+    report["errors"].append({"type": "Rule parse error", "level": "error", "path": None,
+                             "message": "Rule parse error in rule x.csharp_crypto_rule-Certificate"})
+    result = parsed(opengrep, tmp_path, report, show="Everything")
+    assert result.findings
+    assert result.message.startswith("The scan finished.")
+    assert result.message.endswith("1 rule wasn't understood by this version of Opengrep and was left out: "
+                                   "a problem with the rules, not with your app.")
+
+
+def test_stopping_before_any_file_is_a_failure(opengrep, tmp_path):
+    from scanner_api import ScanError
+    report = {"results": [], "paths": {"scanned": []},
+              "errors": [{"type": "Invalid rule schema", "level": "error", "path": None, "message": "x"}]}
+    with pytest.raises(ScanError, match="before it checked any files"):
+        parsed(opengrep, tmp_path, report)
 
 
 def test_the_message_names_no_paths(opengrep, tmp_path):

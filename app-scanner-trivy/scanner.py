@@ -12,7 +12,11 @@ from pathlib import Path
 
 from scanner_api import Finding, Parsed, RunSpec, ScanError
 
-SKIP_DIRS = "node_modules,.git,.venv,venv,dist,build,.next"
+# Trivy matches --skip-dirs against the path from /src, so a bare "node_modules" only
+# skips /src/node_modules. "**/" makes each one skip at any depth (and at the top too):
+# without it a project with FrontEnd/node_modules and BackEnd/.venv has Trivy reading
+# tens of thousands of installed files, secret-scanning each one.
+SKIP_DIRS = ",".join(f"**/{d}" for d in ("node_modules", ".git", ".venv", "venv", "dist", "build", ".next"))
 SCANNERS = {"Vulnerable packages": "vuln", "Secrets": "secret", "Risky config": "misconfig"}
 SEVERITY = {"Serious only (High and Critical)": "HIGH,CRITICAL", "Medium and up": "MEDIUM,HIGH,CRITICAL",
             "Everything": "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL"}

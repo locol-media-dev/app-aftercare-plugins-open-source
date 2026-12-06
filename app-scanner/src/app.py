@@ -5,6 +5,8 @@ Core calls POST /hook with signed envelopes:
 
 - scanner.catalogue      -> {scanners: [...]}: every scanner plugin loaded here
 - scan.requested         -> {accepted: true} | {accepted: false, code, message}
+- scanner.folders        -> {folders: [{name, path}], parent, truncated, message}: the
+                            allowed folders, for 📁 Browse… in the App survey (contract 2.1)
 - app.scanner.configured / app.scanner.removed / app.deleted (async): timers
 
 Every call is verified (signature, timestamp, contract major) before anything else.
@@ -162,6 +164,10 @@ async def hook(request: Request):
         return catalogue()
     if event == "scan.requested":
         return scan(data)
+    if event == "scanner.folders":
+        # 📁 Browse… in the App survey (contract 2.1): only folders inside the allowed roots.
+        path = data.get("path")
+        return targets.list_folders(path.strip() if isinstance(path, str) and path.strip() else None)
     if event in ("app.scanner.configured", "app.scanner.removed", "app.deleted"):
         if store.first_time(str(envelope.get("delivery_id", ""))):
             on_event(event, data)

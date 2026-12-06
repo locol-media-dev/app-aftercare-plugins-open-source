@@ -18,7 +18,8 @@ One job, start to finish:
 
 What the owner sees while that happens (PERS-06, contract 1.5): a plain-words step at
 each stage ("Checking your app is running", "Downloading Nuclei's checks", "Scanning"),
-a percentage when the scanner can tell, and the scanner's own output (filtered by the
+a percentage (measured when the scanner can tell, otherwise estimated from how long
+the same kind of scan took before), and the scanner's own output (filtered by the
 scanner, masked by output.py), sent at most every SEND_EVERY seconds. A failure is
 explained in plain words where the scanner or the framework recognises it, and points
 to the output otherwise. The framework's own log gets one line per stage of each run:
@@ -29,6 +30,8 @@ the owner said they own. Otherwise the scan runs with those options switched off
 says so.
 """
 
+import hashlib
+import json
 import queue
 import shutil
 import threading
@@ -45,7 +48,7 @@ import output as scan_output
 import settings
 import store
 import targets
-from launcher.base import Box, Launcher, Outcome
+from launcher.base import PIDS_DEFAULT, PIDS_MAX, Box, Launcher, Outcome
 from scanner_api import Context, RunSpec, Scanner, ScanError, ScanSkipped
 
 GIT_IMAGE = "alpine/git:v2.47.2"
@@ -56,7 +59,12 @@ PASSIVE_NOTE = ("Ran passive checks only: active checks need a local address, or
                 "you've said you own or may test.")
 SEND_EVERY = 5.0             # seconds between progress reports to core (12 a minute at most)
 OUT_OF_MEMORY = 137          # the exit code of a container the kernel killed for memory
+ESTIMATE_CAP = 95            # an estimated bar never claims to be done
 EXPECT_SCRIPT = 'find "$1" -type f 2>/dev/null | head -n "$2" | wc -l'
+# What a program prints when it can't start another thread: the container's pids limit
+# (limits.pids) counts threads. Go (cgo), Go (pure), Python, Java.
+THREAD_LIMIT_HINTS = ("pthread_create failed", "failed to create new os thread",
+                      "can't start new thread", "unable to create native thread")
 
 
 def _words(seconds: float) -> str:
@@ -67,8 +75,29 @@ def _words(seconds: float) -> str:
     return f"{minutes} min {secs} s" if minutes < 10 and secs else f"{minutes} min"
 
 
+def about(seconds: float) -> str:
+    """A typical duration in plain words: "under a minute", "about 3 min"."""
+    if seconds < 60:
+        return "under a minute"
+    return f"about {max(1, round(seconds / 60))} min"
+
+
+def run_kind(options: dict, checked: dict) -> str:
+    """A short hash of what makes one run of a scanner longer than another: its options
+    and whether the target is local. The durations table keys on it, so "Nuclei, full
+    set" and "Nuclei, detect the stack first" (15 s against 9 min) are timed apart."""
+    basis = json.dumps({"options": options, "local": bool(checked.get("url_local")),
+                        "code": bool(checked.get("code"))}, sort_keys=True, default=str)
+    return hashlib.sha256(basis.encode()).hexdigest()[:12]
+
+
 class Progress:
     """One run's steps and output, reported to core at most every SEND_EVERY seconds.
+
+    The percentage is measured when the scanner's progress() reads one from its output.
+    Otherwise, when this scanner and kind of run has a typical duration, estimate() fills
+    it in from the time so far, capped at ESTIMATE_CAP until the scan ends, and a ticker
+    sends it even when the tool prints nothing. A measured value always wins.
 
     A report that fails is logged and dropped: progress is nice to have (core shows the
     run without it), and the scan carries on. A 409 means core thinks the run finished,
@@ -81,16 +110,44 @@ class Progress:
         self.sections = scan_output.Sections()
         self._step: Optional[str] = None
         self._progress: Optional[int] = None
+        self._measured = False
+        self._ticker: Optional[threading.Event] = None
         self._last_sent = 0.0
         self._stopped = False
         self._lock = threading.Lock()
+
+    def estimate(self, typical_seconds: Optional[float]) -> None:
+        """Fill in an estimated percentage until the scan ends (stop_estimate) or the
+        scanner measures one. Nothing happens without a typical duration."""
+        self.stop_estimate()
+        if not typical_seconds or typical_seconds <= 0:
+            return
+        stop = threading.Event()
+        self._ticker = stop
+        started = time.monotonic()
+
+        def tick():
+            while not stop.wait(SEND_EVERY):
+                with self._lock:
+                    if self._measured:
+                        return
+                    elapsed = time.monotonic() - started
+                    self._progress = min(ESTIMATE_CAP, int(100 * elapsed / typical_seconds))
+                self._send(force=True)
+
+        threading.Thread(target=tick, daemon=True).start()
+
+    def stop_estimate(self) -> None:
+        if self._ticker is not None:
+            self._ticker.set()
+            self._ticker = None
 
     def log(self, stage: str) -> None:
         print(f"[app-scanner] run {self.run_id[:8]} {self.scanner.id if self.scanner else '?'}: {stage}")
 
     def step(self, label: str, section: Optional[str] = None) -> None:
         with self._lock:
-            self._step, self._progress = label, None
+            self._step, self._progress, self._measured = label, None, False
             if section:
                 self.sections.start(section)
         self._send(force=True)
@@ -107,8 +164,9 @@ class Progress:
                         value = self.scanner.progress(line)
                     except Exception:
                         value = None
-                    if isinstance(value, int):
+                    if isinstance(value, int) and not isinstance(value, bool):
                         self._progress = max(0, min(100, value))
+                        self._measured = True
                         break
         self._send()
 
@@ -195,6 +253,29 @@ def _is_up(url: str) -> bool:
         return False
 
 
+def _pids(limits: dict) -> int:
+    """limits.pids from scanner.yaml, kept between 64 and PIDS_MAX; PIDS_DEFAULT otherwise.
+
+    It counts threads as well as processes. Nuclei loading 7,000 checks needed up to 855,
+    because Go starts a thread for each file read that blocks, and at 512 it crashed now
+    and then (pthread_create failed). The cap still matters: it stops a runaway scanner
+    from starving the computer.
+    """
+    try:
+        return max(64, min(PIDS_MAX, int(limits.get("pids", PIDS_DEFAULT))))
+    except (TypeError, ValueError):
+        return PIDS_DEFAULT
+
+
+def _typical_from_manifest(scanner: Scanner) -> Optional[float]:
+    """scanner.yaml's typical_seconds: the estimate for a first run, before any history."""
+    try:
+        value = float(scanner.manifest.get("typical_seconds") or 0)
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
 def _size(path: Path) -> int:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file() and not f.is_symlink())
 
@@ -241,8 +322,8 @@ class Worker:
             work_path=scanner.work_path, code_inside=code_inside,
             cache_volume=f"aftercare-app-scanner-cache-{scanner.id}" if scanner.cache_path else None,
             cache_path=scanner.cache_path, memory=str(limits.get("memory", "1g")),
-            cpus=float(limits.get("cpus", 1.0)), read_only_root=bool(scanner.manifest.get("read_only_root")),
-            user=scanner.manifest.get("user"),
+            cpus=float(limits.get("cpus", 1.0)), pids=_pids(limits),
+            read_only_root=bool(scanner.manifest.get("read_only_root")), user=scanner.manifest.get("user"),
         )
 
     def _timeout(self, scanner: Scanner, spec: RunSpec) -> int:
@@ -327,6 +408,11 @@ class Worker:
             return f"Took too long{took}. Try a smaller folder, or a quicker setting."
         if outcome.exit_code == OUT_OF_MEMORY:
             return "The check ran out of memory. Try a smaller folder, or a quicker setting."
+        printed = f"{outcome.log_head}\n{outcome.log_tail}".lower()
+        if any(hint in printed for hint in THREAD_LIMIT_HINTS):
+            return (f"{scanner.name} needed more threads than its limit ({_pids(scanner.limits)}) "
+                    f"and stopped. Running it again often works. If it keeps happening, raise "
+                    f"limits.pids in its scanner.yaml.")
         if scanner.explain_failure is not None:
             try:
                 explained = scanner.explain_failure(outcome)
@@ -382,9 +468,20 @@ class Worker:
             self._prepare(job, scanner, box, ctx, progress)
 
             spec = scanner.build_run(ctx)
-            progress.step("Scanning", section="Scanning")
+            kind = run_kind(options, checked)
+            typical = store.typical_duration(scanner.id, kind) or _typical_from_manifest(scanner)
+            progress.step(f"Scanning ({'usually ' + about(typical)})" if typical else "Scanning",
+                          section="Scanning")
             progress.log("scanning")
-            outcome = self.launcher.run(box, spec, self._timeout(scanner, spec), on_output=progress.output)
+            progress.estimate(typical)
+            try:
+                outcome = self.launcher.run(box, spec, self._timeout(scanner, spec), on_output=progress.output)
+            finally:
+                progress.stop_estimate()
+            if not outcome.timed_out and outcome.exit_code in spec.accept_exit_codes and outcome.seconds:
+                # Only a scan that finished, and only its own time (no preparing, no retry):
+                # that's what the next run's estimate stands for.
+                store.record_duration(scanner.id, kind, outcome.seconds)
             if not outcome.timed_out and outcome.exit_code not in spec.accept_exit_codes and scanner.fallback:
                 retry = scanner.fallback(outcome, ctx)
                 if retry is not None:
@@ -397,6 +494,7 @@ class Worker:
                 raise ScanError(self.failure_message(scanner, outcome))
 
             progress.step("Reading the results")
+            ctx.output = outcome.output
             parsed = scanner.parse(work, ctx)
             summary, rows, truncated = findings.prepare(parsed.findings)
             if parsed.message:

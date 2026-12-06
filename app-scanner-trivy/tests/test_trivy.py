@@ -34,6 +34,9 @@ def test_defaults_build_the_documented_command(trivy):
     assert args[args.index("--scanners") + 1] == "vuln,secret,misconfig"
     assert args[args.index("--severity") + 1] == "HIGH,CRITICAL"
     assert "--ignore-unfixed" in args and "--skip-dirs" in args
+    # Skipped at any depth (FrontEnd/node_modules), not only at the top of /src.
+    skipped = args[args.index("--skip-dirs") + 1].split(",")
+    assert "**/node_modules" in skipped and "**/.venv" in skipped
 
 
 def test_options_change_the_command(trivy):
