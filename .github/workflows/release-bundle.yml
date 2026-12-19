@@ -145,7 +145,10 @@ jobs:
           cache-to: type=gha,mode=max,scope=app-scanner
 
       - name: Attest the scanner image
-        if: env.PUBLISH == 'true'
+        # Public repos only: GitHub refuses attestations for a private repo owned by a
+        # user account, which the locol-media-dev dry-run copy is. The public repo
+        # still signs every published scanner image.
+        if: env.PUBLISH == 'true' && !github.event.repository.private
         uses: actions/attest-build-provenance@v3
         with:
           subject-name: ${{ env.SCANNER_IMAGE }}
