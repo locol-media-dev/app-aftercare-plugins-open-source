@@ -155,7 +155,7 @@ def test_folders_are_written_the_way_a_windows_root_is(env, monkeypatch):
 def test_folders_with_no_roots_say_how_to_add_one(env, monkeypatch):
     monkeypatch.delenv("APP_SCANNER_ROOT_1")
     answer = hook(env, "scanner.folders", {"user_id": "u1"}).json()
-    assert answer["folders"] == [] and "APP_SCANNER_ROOT_1" in answer["message"]
+    assert answer["folders"] == [] and "-Reconfigure" in answer["message"]
 
 
 def test_queue_full_is_busy(env, monkeypatch):

@@ -27,8 +27,16 @@ def no_folder(env, monkeypatch):
 
 def test_the_message_says_what_still_works_and_how_to_fix_it():
     for words in ("No folder on this computer is shared", "websites and public git URLs",
-                  "-Reconfigure", "--reconfigure", "APP_SCANNER_ROOT_1"):
+                  "-Reconfigure", "--reconfigure"):
         assert words in targets.NO_FOLDER
+
+
+def test_messages_fit_cores_300_character_limit():
+    # Core trims longer ones mid-sentence (contract: message, max 300 characters).
+    assert len(targets.NO_FOLDER) <= 300
+    assert len(targets.not_shared("C:/code")) <= 300
+    long = ", ".join(["C:/Users/someone/with/a/very/long/path/to/their/projects/folder"] * 3)
+    assert len(targets.not_shared(long)) <= 300 and "-Reconfigure" in targets.not_shared(long)
 
 
 def test_the_catalogue_says_it_for_code_checks(no_folder):
