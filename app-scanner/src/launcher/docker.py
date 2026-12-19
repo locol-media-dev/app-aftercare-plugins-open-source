@@ -14,7 +14,8 @@ which is close to root on the host. What keeps it to scans is this module:
   allows it, memory, CPU and process/thread (pids) limits;
 - the network is the isolated targets network, plus host.docker.internal pointing at
   the host gateway so local apps can be reached;
-- every container is labelled with its run, killed at its deadline and removed.
+- every container is labelled with its run and its install, killed at its deadline and
+  removed; the start-up sweep for leftovers touches this install's containers only.
 
 Host paths. Bind mounts name paths on the *host*, which this container doesn't know.
 So it asks Docker for its own mounts once (the container's id is its hostname): the
@@ -31,7 +32,19 @@ from scanner_api import RunSpec
 import settings  # noqa: F401  (target_network)
 
 LABEL = "aftercare.app-scanner.run"
+# Which install started a scan container (PERS-17). Two installs can share a computer's
+# Docker, so the start-up sweep for leftovers must only remove this install's own: the
+# label LABEL alone once let a second install's framework kill the first one's scans.
+INSTALL_LABEL = "aftercare.app-scanner.install"
 HOST_GATEWAY = "host-gateway"
+
+
+def install_id(data_source: str) -> str:
+    """A short, stable id for one install: a hash of where its data folder is on the host.
+    Each install has its own folder, so the id differs; the path itself isn't put on
+    containers, where `docker ps` would show it."""
+    import hashlib
+    return hashlib.sha256(data_source.rstrip("/\\").encode("utf-8")).hexdigest()[:16]
 
 
 class DockerLauncher(Launcher):
@@ -71,6 +84,10 @@ class DockerLauncher(Launcher):
                 source = sources[destination].rstrip("/\\")
                 return f"{source}/{rest}" if rest else source
         raise RuntimeError(f"{inside} isn't under any of this container's mounts")
+
+    def _install(self) -> str:
+        """This install's id (install_id), from the host source of /data."""
+        return install_id(self._host_sources().get("/data", ""))
 
     # ---- running ----------------------------------------------------------------
 
@@ -135,7 +152,8 @@ class DockerLauncher(Launcher):
             extra_hosts={"host.docker.internal": HOST_GATEWAY},
             cap_drop=["ALL"], security_opt=["no-new-privileges"], read_only=box.read_only_root,
             mem_limit=box.memory, nano_cpus=int(box.cpus * 1_000_000_000), pids_limit=box.pids,
-            labels={LABEL: box.run_id, "aftercare.app-scanner.scanner": box.scanner_id, **box.labels},
+            labels={LABEL: box.run_id, INSTALL_LABEL: self._install(),
+                    "aftercare.app-scanner.scanner": box.scanner_id, **box.labels},
             tmpfs={"/tmp": "rw,size=512m"} if box.read_only_root else None,
             user=box.user,
         )
@@ -181,9 +199,15 @@ class DockerLauncher(Launcher):
                        log_head="\n".join(lines[:40]), output=output, seconds=time.monotonic() - started)
 
     def remove_leftovers(self) -> int:
+        """Remove scan containers a crash or restart left behind: this install's only.
+        Ones started before INSTALL_LABEL existed carry no install id, so they're left for
+        the owner (docker ps -a --filter label=aftercare.app-scanner.run); each run removes
+        its own container when it ends, so only a crash mid-scan leaves one."""
         removed = 0
         try:
-            for container in self.client().containers.list(all=True, filters={"label": LABEL}):
+            # Two label filters: Docker matches containers that carry both.
+            mine = [LABEL, f"{INSTALL_LABEL}={self._install()}"]
+            for container in self.client().containers.list(all=True, filters={"label": mine}):
                 container.remove(force=True)
                 removed += 1
         except Exception as e:

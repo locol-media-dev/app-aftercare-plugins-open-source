@@ -38,12 +38,21 @@ container_signed_in() {
   return 1
 }
 
+# Was this install ever signed in? A refresh alone isn't enough to say so (PERS-18): the
+# installer calls any second run a refresh, including one after a first run that failed
+# before anyone signed in. So this script leaves an empty marker, signed-in-before, in the
+# plugin's data folder whenever it finds Claude Code signed in, and looks for that. It
+# says nothing about the sign-in itself, which this script never touches.
+mark_signed_in() { docker compose exec -T claude-code touch /data/signed-in-before >/dev/null 2>&1 || true; }
+had_sign_in() { docker compose exec -T claude-code test -e /data/signed-in-before >/dev/null 2>&1; }
+
 if container_signed_in; then
+  mark_signed_in
   echo "Claude Code is signed in. Nothing to do."
   exit 0
 fi
 
-if [ "$REASON" = refresh ]; then
+if [ "$REASON" = refresh ] && had_sign_in; then
   echo "Claude Code was set up here before but isn't signed in now. If the plugin's Claude Code"
   echo "version changed, a sign-in made by a newer version may not be readable by an older one."
   echo "Otherwise the session may have ended (signed out, or ended in your Claude account)."
@@ -64,6 +73,7 @@ case "$OS" in
       echo ""
       echo "Claude Code is signed in on this computer, and App Aftercare can use that sign-in."
       if bash "$HERE/use-computer-sign-in.sh"; then
+        mark_signed_in
         exit 0
       fi
       echo ""
@@ -94,6 +104,7 @@ else
 fi
 
 if container_signed_in; then
+  mark_signed_in
   echo "Claude Code is signed in. App Aftercare uses it within a minute."
   exit 0
 fi

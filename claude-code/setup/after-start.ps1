@@ -37,12 +37,26 @@ function Test-ContainerSignedIn {
     return $false
 }
 
+# Was this install ever signed in? A refresh alone isn't enough to say so (PERS-18): the
+# installer calls any second run a refresh, including one after a first run that failed
+# before anyone signed in. So this script leaves an empty marker, signed-in-before, in the
+# plugin's data folder whenever it finds Claude Code signed in, and looks for that. It
+# says nothing about the sign-in itself, which this script never touches.
+function Set-SignedInMark {
+    try { & docker compose exec -T claude-code touch /data/signed-in-before *> $null } catch { }
+}
+function Test-HadSignIn {
+    try { & docker compose exec -T claude-code test -e /data/signed-in-before *> $null } catch { return $false }
+    return ($LASTEXITCODE -eq 0)
+}
+
 if (Test-ContainerSignedIn) {
+    Set-SignedInMark
     Write-Host 'Claude Code is signed in. Nothing to do.'
     exit 0
 }
 
-if ($Reason -eq 'refresh') {
+if ($Reason -eq 'refresh' -and (Test-HadSignIn)) {
     Write-Host "Claude Code was set up here before but isn't signed in now. If the plugin's Claude Code"
     Write-Host "version changed, a sign-in made by a newer version may not be readable by an older one."
     Write-Host 'Otherwise the session may have ended (signed out, or ended in your Claude account).'
@@ -64,7 +78,7 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
         Write-Host ''
         Write-Host 'Claude Code is signed in on this computer, and App Aftercare can use that sign-in.'
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Here 'use-computer-sign-in.ps1')
-        if ($LASTEXITCODE -eq 0) { exit 0 }
+        if ($LASTEXITCODE -eq 0) { Set-SignedInMark; exit 0 }
         Write-Host ''
         Write-Host "Then let's sign in inside App Aftercare's container instead."
     }
@@ -86,6 +100,7 @@ Write-Host ''
 & docker compose run --rm claude-sign-in
 
 if (Test-ContainerSignedIn) {
+    Set-SignedInMark
     Write-Host 'Claude Code is signed in. App Aftercare uses it within a minute.'
     exit 0
 }

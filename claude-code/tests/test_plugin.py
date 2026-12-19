@@ -563,13 +563,16 @@ AFTER_SH = ROOT / "setup" / "after-start.sh"
 
 
 def run_after_start(compose_dir, signed_in=False, sign_in_works=True, noninteractive="0",
-                    reason="install", os_name="Linux", host_claude="missing"):
+                    reason="install", os_name="Linux", host_claude="missing", had_sign_in=True):
     state = compose_dir["dir"] / "signed-in"
     state.write_text("true" if signed_in else "false")
+    had = compose_dir["dir"] / "had-sign-in"
+    had.write_text("true" if had_sign_in else "false")
     fake_program(compose_dir["bin"] / "docker",
                  f'echo "$*" >> "{compose_dir["log"]}"\n'
                  f'case "$*" in\n'
                  f'  *"auth status"*) echo "{{\\"loggedIn\\": $(cat "{state}")}}" ;;\n'
+                 f'  *"test -e"*) [ "$(cat "{had}")" = true ] ;;\n'
                  f'  *"run --rm claude-sign-in"*) {"echo true > " + chr(34) + str(state) + chr(34) if sign_in_works else ":"} ;;\n'
                  f'esac')
     if host_claude == "signed-in":
@@ -600,6 +603,38 @@ def test_after_start_unattended_never_prompts(compose_dir):
 def test_after_start_explains_a_sign_out_found_on_refresh(compose_dir):
     done = run_after_start(compose_dir, noninteractive="1", reason="refresh")
     assert "was set up here before but isn't signed in now" in done.stdout
+
+
+@posix_only
+def test_after_start_on_refresh_without_an_earlier_sign_in_just_says_not_signed_in(compose_dir):
+    # PERS-18: a second run after a first one that failed before anyone signed in.
+    done = run_after_start(compose_dir, noninteractive="1", reason="refresh", had_sign_in=False)
+    assert "was set up here before" not in done.stdout
+    assert "isn't signed in yet" in done.stdout
+
+
+@posix_only
+def test_after_start_leaves_its_marker_when_signed_in(compose_dir):
+    run_after_start(compose_dir, signed_in=True)
+    assert any("touch /data/signed-in-before" in call for call in docker_calls(compose_dir))
+
+
+@posix_only
+def test_after_start_leaves_no_marker_while_signed_out(compose_dir):
+    run_after_start(compose_dir, noninteractive="1")
+    assert not any("touch" in call for call in docker_calls(compose_dir))
+
+
+def test_both_after_start_scripts_use_the_same_marker():
+    for name in ("after-start.sh", "after-start.ps1"):
+        text = (ROOT / "setup" / name).read_text(encoding="utf-8")
+        assert "touch /data/signed-in-before" in text and "test -e /data/signed-in-before" in text
+
+
+def test_the_override_sets_no_container_names():
+    # PERS-17: two installs on one computer.
+    lines = [line.split("#", 1)[0] for line in COMPOSE.read_text(encoding="utf-8").splitlines()]
+    assert not any(line.strip().startswith("container_name:") for line in lines)
 
 
 @posix_only

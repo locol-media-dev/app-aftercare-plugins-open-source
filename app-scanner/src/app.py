@@ -109,7 +109,7 @@ def catalogue() -> dict:
         if not docker_ok:
             entry["message"] = NO_DOCKER
         elif "code" in scanner.needs and not settings.roots():
-            entry["message"] = "Local folders need APP_SCANNER_ROOT_1 in .env; public git URLs work without it."
+            entry["message"] = targets.NO_FOLDER
         entries.append(entry)
     return {"scanners": entries}
 

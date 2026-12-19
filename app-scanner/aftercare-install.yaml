@@ -3,8 +3,8 @@
 # How App Aftercare's installer adds the app-scanner framework (PERS-12; format:
 # contract/install/). The installer asks the questions below, adds the override to
 # COMPOSE_FILE, merges the plugins.yaml entry, builds the image on this computer and
-# starts everything. Nothing to sign in to, so there's no after_start step: My Apps
-# appears once it's running.
+# starts everything. My Apps appears once it's running. after_start says so when no
+# folder is shared with the scanner, which -Yes leaves as the default (PERS-19).
 #
 # The image is built from this repository's root (APP_SCANNER_REPO_DIR, ./plugins by
 # default), which is how the bundle lays it out (PERS-11).
@@ -24,3 +24,6 @@ questions:
   - key: TZ
     prompt: "Your time zone for scheduled scans, e.g. Europe/London or America/New_York"
     default: UTC
+after_start:
+  ps1: setup/after-start.ps1
+  sh: setup/after-start.sh

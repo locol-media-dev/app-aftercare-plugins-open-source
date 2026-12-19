@@ -64,7 +64,8 @@ services:
 
   app-scanner:
     image: aftercare-app-scanner:local
-    container_name: aftercare-app-scanner
+    # No container_name (PERS-17): Docker names it after the install's folder, so two
+    # installs can share a computer. Core reaches it by service name (app-scanner).
     restart: unless-stopped
     depends_on:
       app-scanner-init:

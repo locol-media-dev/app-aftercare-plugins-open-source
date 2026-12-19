@@ -69,7 +69,7 @@ def test_scan_is_accepted_and_queued_without_writing_the_target(env):
 
 
 @pytest.mark.parametrize("value, fragment", [
-    ("/home/someone-else/app", "isn't inside APP_SCANNER_ROOT_*"),
+    ("/home/someone-else/app", "isn't inside a folder shared with the scanner"),
     ("/home/you/code/missing", "doesn't exist"),
     ("/home/you/code/../etc", "isn't allowed"),
 ])
@@ -124,7 +124,7 @@ def test_folders_one_level_down_has_a_parent(env):
 
 
 @pytest.mark.parametrize("value, fragment", [
-    ("/home/someone-else", "isn't inside APP_SCANNER_ROOT_*"),
+    ("/home/someone-else", "isn't inside a folder shared with the scanner"),
     ("/home/you/code/../etc", "isn't allowed"),
     ("/home/you/code/missing", "doesn't exist"),
 ])

@@ -27,7 +27,10 @@ def test_manifest_points_at_this_folders_files_and_they_agree():
     override = yaml.safe_load((ROOT / MANIFEST["compose_override"]).read_text(encoding="utf-8"))
     assert MANIFEST["http_host"] in override["services"]
     assert MANIFEST["build"] == "local"
-    assert "after_start" not in MANIFEST       # nothing to sign in to
+    # Nothing to sign in to; after_start only says whether a folder is shared (PERS-19).
+    assert MANIFEST["after_start"] == {"ps1": "setup/after-start.ps1", "sh": "setup/after-start.sh"}
+    for script in MANIFEST["after_start"].values():
+        assert (ROOT / script).is_file()
 
 
 def test_questions_set_what_the_override_reads():

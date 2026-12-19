@@ -57,7 +57,9 @@ The installer:
 - asks which App Aftercare username should use your subscription;
 - builds the image on your computer, and starts everything;
 - then runs [setup/after-start](./setup/after-start.sh), which signs you in once:
-  - it does nothing if Claude Code is already signed in;
+  - it does nothing if Claude Code is already signed in (and leaves an empty marker,
+    `data/claude-code/signed-in-before`, so a later run can tell "signed out since" from
+    "never signed in": PERS-18);
   - on Windows and Linux, it offers your computer's Claude Code sign-in if you have
     one;
   - otherwise it signs you in inside the container (see [Sign in](#sign-in) for both).

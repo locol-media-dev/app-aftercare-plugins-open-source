@@ -61,7 +61,7 @@ def resolve_code_folder(typed: str) -> CodeFolder:
     roots = settings.roots()
     shown = ", ".join(host for host, _ in roots.values()) or "none set"
     if not roots:
-        raise TargetError("No folders are allowed for code scans. Set APP_SCANNER_ROOT_1 in .env.")
+        raise TargetError(NO_FOLDER)
     if "\0" in typed or ".." in _parts(typed):
         raise TargetError("That folder path isn't allowed.")
     for slot, (host, mount) in roots.items():
@@ -82,7 +82,7 @@ def resolve_code_folder(typed: str) -> CodeFolder:
             raise TargetError("That folder doesn't exist.", code="target_not_allowed")
         relative = os.path.relpath(inside, mount_real).replace(os.sep, "/")
         return CodeFolder(slot=slot, relative="" if relative == "." else relative, inside=inside)
-    raise TargetError(f"That folder isn't inside APP_SCANNER_ROOT_* ({shown}).")
+    raise TargetError(not_shared(shown))
 
 
 # ---- 📁 Browse… (scanner.folders, contract 2.1, CORE-70 / PERS-14) ---------------------
@@ -92,6 +92,23 @@ MAX_LISTED = 500
 # (.git, .venv, .next…) are skipped too. The owner can still type any of these.
 SKIPPED_NAMES = {"node_modules", "__pycache__", "venv"}
 _BAD_NAME = re.compile(r"[\x00-\x1f\x7f\\]")
+
+
+# Shown in My Apps when no folder is shared (PERS-19). The installer's "accept every
+# default" run shares none, so this is what a new owner meets first: say what still
+# works, and the one step that fixes it, in the words the installer uses.
+NO_FOLDER = ("No folder on this computer is shared with the scanner yet, so it can't read "
+             "code here (websites and public git URLs still work). To share one, run the "
+             "installer again with -Reconfigure (Linux or Mac: bash install.sh --reconfigure) "
+             "and give the folder your code is in, or set APP_SCANNER_ROOT_1 in .env and run "
+             "the installer again.")
+
+
+def not_shared(shown: str) -> str:
+    """For a folder outside every shared one."""
+    return (f"That folder isn't inside a folder shared with the scanner (APP_SCANNER_ROOT_*: "
+            f"{shown}). Move the app there, or share its folder: run the installer again with "
+            f"-Reconfigure, or add it to .env as APP_SCANNER_ROOT_2 or _3 and run the installer again.")
 
 
 def _host_path(host_root: str, relative: str) -> str:
@@ -114,7 +131,7 @@ def list_folders(typed: Optional[str]) -> dict:
     """
     roots = settings.roots()
     if not roots:
-        return {"folders": [], "message": "No folders are allowed for code scans. Set APP_SCANNER_ROOT_1 in .env."}
+        return {"folders": [], "message": NO_FOLDER}
     if not typed:
         return {"folders": [{"name": host, "path": _host_path(host, "")}
                             for host, mount in roots.values() if os.path.isdir(mount)]}

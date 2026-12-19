@@ -51,6 +51,12 @@ It also merges this plugin's settings with any other plugin's for you (the secti
 "Running it next to another plugin" below). More folders: add `APP_SCANNER_ROOT_2` / `_3`
 to `.env` and run the installer again.
 
+**No folder yet?** Pressing Enter at the folder question, or installing with `-Yes`, shares
+none. Websites and public git URLs still work, but checks on a folder here can't run. The
+installer's summary then lists app-scanner as "needs attention", and My Apps says the same
+(PERS-19). To share one, run the installer again with `-Reconfigure` (`bash install.sh
+--reconfigure`) and give the folder your code is in.
+
 **By hand:**
 
 1. Check this repository out inside core's compose folder, as `plugins/`:
@@ -79,7 +85,7 @@ this framework (`scanner.folders`). It lists `APP_SCANNER_ROOT_*`, then the fold
 inside whichever one you open. It shows folder names only, never files, and skips
 dot-folders, `node_modules`, `__pycache__`, `venv`, and links that lead out of the
 root. Each folder goes through the same check a scan gets, so you can only pick a
-folder a scan can read. With no roots set, it says to set `APP_SCANNER_ROOT_1`.
+folder a scan can read. With no roots set, it says how to share one.
 
 ### Local apps
 

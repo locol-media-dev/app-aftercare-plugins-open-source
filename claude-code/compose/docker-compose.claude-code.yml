@@ -41,7 +41,8 @@ services:
   claude-code:
     build: ${CLAUDE_PLUGIN_DIR:-./plugins/claude-code}
     image: aftercare-claude-code-plugin:local
-    container_name: aftercare-claude-code
+    # No container_name (PERS-17): Docker names it after the install's folder, so two
+    # installs can share a computer. Core reaches it by service name (claude-code).
     restart: unless-stopped
     depends_on:
       plugin-init:
