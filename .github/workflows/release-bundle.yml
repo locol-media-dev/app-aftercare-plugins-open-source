@@ -1,65 +1,163 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Builds the "with plugins" download (PERS-11): core's own release package, unchanged,
-# plus this repository as plugins/. The owner extracts it and runs the installer that
-# core's package already contains (install.ps1 / install.sh, CORE-66). The installer
-# finds each plugins/<folder>/aftercare-install.yaml and offers that plugin.
+# Builds the "with plugins" download (PERS-11, PERS-15, PERS-16): core's own release
+# package, unchanged, plus this repository as plugins/. The owner extracts it and runs
+# the installer core's package already contains (install.ps1 / install.sh, CORE-66). The
+# installer finds each plugins/<folder>/aftercare-install.yaml and offers that plugin.
 #
 #   app-aftercare-<core version>-plugins-<this release>.{zip,tar.gz}
 #
-# Core's package holds no source and pins core's image on GHCR. Nothing here is built or
-# published as an image: plugin images are built on the owner's computer by the
-# installer. Claude Code's must be, because it's downloaded from Anthropic at build time.
+# Images. The app-scanner framework's image is built here and pushed to GHCR as
+# ghcr.io/<this repo>/app-scanner:<plugins version>, and the bundle's copy of the plugin
+# is pinned to it (tools/pin_bundle_images.py), so the installer pulls it. Claude Code's
+# image is still built on the owner's computer: it downloads Anthropic's CLI at build
+# time, which a published image can't redistribute.
 #
-# CORE_VERSION (repo root) names the core release to build on. Core's releases are read
-# from CORE_REPO (a repository variable, default locol-media/app-aftercare). A private
-# core repository needs a CORE_RELEASE_TOKEN secret that can read its releases.
+# Three ways in:
+#   core-released (repository_dispatch, CORE-72)  core X.Y.Z was released: build on it,
+#       and create or reuse release vX.Y.Z here. One run does everything, because a
+#       release made with GITHUB_TOKEN doesn't trigger another workflow.
+#   release published here                        a plugins-only release: build on
+#       CORE_VERSION (repo root).
+#   workflow_dispatch                             build only. Nothing is pushed or
+#       published; the archives are kept as the run's artifact.
 #
-# Run it by hand (Actions -> Release bundle -> Run workflow) to build without
-# publishing. The archives are then kept as the run's artifact.
+# Settings: CORE_REPO (repository variable, default locol-media/app-aftercare) names
+# where core's releases are read from, for the two ways in that don't carry it. A
+# private core repository needs a CORE_RELEASE_TOKEN secret that can read its releases.
+# The GHCR package is private when first pushed: make it public once (PERS-16).
 name: Release bundle
 
 on:
   release:
     types: [published]
+  repository_dispatch:
+    types: [core-released]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# One run per version; never cancel a publish halfway.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.client_payload.version || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   bundle:
     runs-on: ubuntu-latest
     permissions:
-      contents: write     # gh release upload, on a release only
+      contents: write       # create the release and upload its assets
+      packages: write       # push the scanner image
+      id-token: write       # provenance attestation
+      attestations: write
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
         with:
           path: repo
 
+      - name: Work out the versions
+        env:
+          # All through the environment, never interpolated into the script: tag names
+          # and dispatch payloads are text someone else chose.
+          EVENT: ${{ github.event_name }}
+          TAG_NAME: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
+          PAYLOAD_REPO: ${{ github.event.client_payload.repo }}
+          PAYLOAD_PRERELEASE: ${{ github.event.client_payload.prerelease }}
+          DEFAULT_CORE_REPO: ${{ vars.CORE_REPO || 'locol-media/app-aftercare' }}
+        run: |
+          set -euo pipefail
+          SEMVER='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          REPO_RE='^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'
+          case "$EVENT" in
+            repository_dispatch)
+              [[ "$PAYLOAD_VERSION" =~ $SEMVER ]] || { echo "Error: core-released carries version '$PAYLOAD_VERSION', not X.Y.Z." >&2; exit 1; }
+              [[ "$PAYLOAD_REPO" =~ $REPO_RE ]] || { echo "Error: core-released carries repo '$PAYLOAD_REPO', not owner/name." >&2; exit 1; }
+              CORE_VERSION="$PAYLOAD_VERSION"; CORE_REPO="$PAYLOAD_REPO"
+              PLUGINS_VERSION="$PAYLOAD_VERSION"; PUBLISH=true
+              PRERELEASE=$([ "$PAYLOAD_PRERELEASE" = "true" ] && echo true || echo false)
+              ;;
+            release)
+              case "$TAG_NAME" in
+                v*) PLUGINS_VERSION="${TAG_NAME#v}" ;;
+                *) echo "Error: release tag '$TAG_NAME' must start with v (e.g. v0.3.0)." >&2; exit 1 ;;
+              esac
+              [[ "$PLUGINS_VERSION" =~ $SEMVER ]] || { echo "Error: release tag '$TAG_NAME' isn't vX.Y.Z." >&2; exit 1; }
+              CORE_VERSION="$(tr -d ' \r\n' < repo/CORE_VERSION)"; CORE_REPO="$DEFAULT_CORE_REPO"
+              PUBLISH=true; PRERELEASE="$RELEASE_PRERELEASE"
+              ;;
+            *)
+              PLUGINS_VERSION="dev-${GITHUB_SHA::7}"
+              CORE_VERSION="$(tr -d ' \r\n' < repo/CORE_VERSION)"; CORE_REPO="$DEFAULT_CORE_REPO"
+              PUBLISH=false; PRERELEASE=true
+              ;;
+          esac
+          [[ "$CORE_VERSION" =~ $SEMVER ]] || { echo "Error: CORE_VERSION '$CORE_VERSION' isn't X.Y.Z." >&2; exit 1; }
+
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/app-scanner"
+          TAGS="$IMAGE:$PLUGINS_VERSION"
+          if [ "$PUBLISH" = true ] && [ "$PRERELEASE" != true ]; then TAGS="$TAGS,$IMAGE:latest"; fi
+          {
+            echo "CORE_VERSION=$CORE_VERSION"
+            echo "CORE_REPO=$CORE_REPO"
+            echo "PLUGINS_VERSION=$PLUGINS_VERSION"
+            echo "PUBLISH=$PUBLISH"
+            echo "PRERELEASE=$PRERELEASE"
+            echo "SCANNER_IMAGE=$IMAGE"
+            echo "SCANNER_IMAGE_TAG=$IMAGE:$PLUGINS_VERSION"
+            echo "SCANNER_TAGS=$TAGS"
+            echo "NAME=app-aftercare-$CORE_VERSION-plugins-$PLUGINS_VERSION"
+          } >> "$GITHUB_ENV"
+          echo "Core $CORE_VERSION from $CORE_REPO; plugins $PLUGINS_VERSION; publish: $PUBLISH"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build the scanner image
+        id: scanner
+        uses: docker/build-push-action@v6
+        with:
+          # The repo root: the Dockerfile copies the scanner folders next to app-scanner/.
+          context: repo
+          file: repo/app-scanner/Dockerfile
+          platforms: linux/amd64
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ env.SCANNER_TAGS }}
+          labels: |
+            org.opencontainers.image.title=App Aftercare app-scanner
+            org.opencontainers.image.description=The app-scanner plugin for App Aftercare: My Apps' security checks, each scan in its own container.
+            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.PLUGINS_VERSION }}
+          provenance: true
+          cache-from: type=gha,scope=app-scanner
+          cache-to: type=gha,mode=max,scope=app-scanner
+
+      - name: Attest the scanner image
+        if: env.PUBLISH == 'true'
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-name: ${{ env.SCANNER_IMAGE }}
+          subject-digest: ${{ steps.scanner.outputs.digest }}
+          push-to-registry: true
+
       - name: Build the bundle
         env:
           GH_TOKEN: ${{ secrets.CORE_RELEASE_TOKEN || github.token }}
-          CORE_REPO: ${{ vars.CORE_REPO || 'locol-media/app-aftercare' }}
-          # Through the environment, not interpolated into the script: a tag name is text
-          # someone else chose.
-          TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-
-          if [ -n "$TAG_NAME" ]; then
-            case "$TAG_NAME" in
-              v*) PLUGINS_VERSION="${TAG_NAME#v}" ;;
-              *) echo "Error: release tag '$TAG_NAME' must start with v (e.g. v0.3.0)." >&2; exit 1 ;;
-            esac
-          else
-            PLUGINS_VERSION="dev-${GITHUB_SHA::7}"     # a manual run
-          fi
-          CORE_VERSION="$(tr -d ' \r\n' < repo/CORE_VERSION)"
           CORE_NAME="app-aftercare-$CORE_VERSION"
-          NAME="$CORE_NAME-plugins-$PLUGINS_VERSION"
-          echo "NAME=$NAME" >> "$GITHUB_ENV"
 
           if ! gh release download "v$CORE_VERSION" --repo "$CORE_REPO" --pattern "$CORE_NAME.tar.gz"; then
             echo "Error: $CORE_REPO has no release v$CORE_VERSION with $CORE_NAME.tar.gz." >&2
@@ -75,19 +173,23 @@ jobs:
           done
           test ! -e "$NAME/plugins" || { echo "Error: core's package already has plugins/." >&2; exit 1; }
 
-          # This repository, as plugins/: app-scanner builds from its root (APP_SCANNER_REPO_DIR
-          # defaults to ./plugins), and each plugin's override expects plugins/<name>.
+          # This repository, as plugins/: each plugin's override expects plugins/<name>.
           mkdir "$NAME/plugins"
           rsync -a \
             --exclude .git --exclude .github --exclude .venv --exclude __pycache__ \
             --exclude .pytest_cache --exclude .ruff_cache --exclude tests --exclude dev-data \
-            --exclude CORE_VERSION \
+            --exclude CORE_VERSION --exclude tools \
             repo/ "$NAME/plugins/"
 
           for plugin in claude-code app-scanner; do
             test -f "$NAME/plugins/$plugin/aftercare-install.yaml" \
               || { echo "Error: plugins/$plugin has no aftercare-install.yaml." >&2; exit 1; }
           done
+
+          # PERS-15: the bundle pulls the scanner image built above instead of building it.
+          python3 repo/tools/pin_bundle_images.py "$NAME/plugins" app-scanner \
+            aftercare-app-scanner:local "$SCANNER_IMAGE_TAG"
+
           bash -n "$NAME/install.sh"
           for script in "$NAME"/plugins/*/setup/*.sh; do bash -n "$script"; done
           chmod +x "$NAME/install.sh"
@@ -102,6 +204,7 @@ jobs:
             echo "  It runs from the published image named in docker-compose.yml."
             echo "- The open-source plugins: plugins/. Apache-2.0, see PLUGINS-LICENSE and each"
             echo "  plugin folder's LICENSE. They are separate programs that talk to core over HTTP."
+            echo "  The app-scanner plugin runs from the published image $SCANNER_IMAGE_TAG."
             echo ""
             echo "Third-party software a plugin needs, such as Anthropic's Claude Code, is not"
             echo "included. It is downloaded on your computer when the plugin's image is built."
@@ -111,13 +214,38 @@ jobs:
           tar -czf "$NAME.tar.gz" "$NAME"
           ls -l "$NAME.zip" "$NAME.tar.gz"
 
-      - name: Attach to the release
-        if: github.event_name == 'release'
+      - name: Create the release (core-released)
+        if: github.event_name == 'repository_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
-          gh release upload "$TAG_NAME" "$NAME.zip" "$NAME.tar.gz" --clobber --repo "$GITHUB_REPOSITORY"
+          set -euo pipefail
+          TAG="v$PLUGINS_VERSION"
+          # Re-running the same dispatch reuses the release rather than failing on it.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists: replacing its assets."
+            exit 0
+          fi
+          {
+            printf '## Install App Aftercare with the security checks\n\n'
+            printf 'Download **`%s.zip`** (Windows, Mac) or **`.tar.gz`** (Linux) below, extract it,\n' "$NAME"
+            printf 'and run the installer in that folder.\n\n'
+            printf -- '- Windows (PowerShell): `powershell -ExecutionPolicy Bypass -File install.ps1`\n'
+            printf -- '- Linux, Mac: `bash install.sh`\n\n'
+            printf 'It is App Aftercare %s from %s, with these plugins. The security checks (app-scanner)\n' "$CORE_VERSION" "$CORE_REPO"
+            printf 'are pulled as `%s`. Claude Code, if you choose it, is built on your computer.\n' "$SCANNER_IMAGE_TAG"
+          } > notes.md
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "App Aftercare $CORE_VERSION with plugins" --notes-file notes.md "${flags[@]}"
+
+      - name: Attach to the release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "v$PLUGINS_VERSION" "$NAME.zip" "$NAME.tar.gz" --clobber --repo "$GITHUB_REPOSITORY"
 
       - name: Keep the archives (manual run)
         if: github.event_name == 'workflow_dispatch'

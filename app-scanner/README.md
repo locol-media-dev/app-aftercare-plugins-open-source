@@ -42,10 +42,11 @@ comfortable with that, on a machine that's yours.
 **The easy way (PERS-12):**
 1. Download the App Aftercare release **with plugins**.
 2. Run its installer (`install.ps1` on Windows, `bash install.sh` on Linux and Mac).
-3. Say yes to app-scanner.
+3. Say yes to app-scanner (the default).
 
-It asks for a folder with code to scan and your time zone, builds the image and starts
-everything, using this folder's [aftercare-install.yaml](./aftercare-install.yaml).
+It asks for a folder with code to scan and your time zone, pulls the published image
+(`ghcr.io/locol-media/app-aftercare-plugins-open-source/app-scanner:<version>`: the
+bundle's copy of this folder is pinned to it, PERS-15) and starts everything, using this folder's [aftercare-install.yaml](./aftercare-install.yaml).
 It also merges this plugin's settings with any other plugin's for you (the section
 "Running it next to another plugin" below). More folders: add `APP_SCANNER_ROOT_2` / `_3`
 to `.env` and run the installer again.
